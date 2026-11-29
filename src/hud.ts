@@ -77,6 +77,19 @@ export function infoSource(hoverItem: string | null, hoverEntity: boolean, selec
   return hoverItem ? "hover-item" : hoverEntity ? "hover-entity" : selected ? "selection" : "idle";
 }
 
+/** 0.65: which info cards may grow up over the map when taller than the info cell: hovered items and map things
+ *  (0.52.1) and now the selection too (shown through a probe at the selected thing; its lower lines were cut off). */
+export function cardFloats(src: ReturnType<typeof infoSource>): boolean {
+  return src !== "idle";
+}
+
+/** 0.65: the picture size (px) that puts n build tiles on one line in `avail` px (gap 4): 48 when they fit, else
+ *  smaller, down to 28 (below that the bottom panel scrolls sideways, as it already does on narrow windows). */
+export function buildTileSize(avail: number, n: number, gap = 4, max = 48, min = 28): number {
+  if (n <= 0) return max;
+  return Math.max(min, Math.min(max, Math.floor((avail - gap * (n - 1)) / n)));
+}
+
 /** 0.52: a squad's state in a word, for the roster: what a player scanning their army needs. */
 export type SquadState = "fighting" | "moving" | "fortified" | "low ammo" | "out of ammo" | "idle";
 export function squadState(q: { firedAgo: number; moving: boolean; fortified: boolean; ammo: number; maxAmmo: number }): SquadState {

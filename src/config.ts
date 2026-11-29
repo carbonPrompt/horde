@@ -76,6 +76,8 @@ export const DIFFICULTY: Record<Difficulty, DifficultyDef> = {
 
 // 0.20 round score and Keep fighting. Tuned often: keep them here.
 export let EVAC_COST_MUL = 2; // each extra evac pad costs this many times the last
+export let ZONE_EMPTY_ASK_S = 10; // 0.65: zones empty this long after evacuation: the game asks whether to end the round
+export let END_NAMED = 3; // 0.65: people named in the End round dialog as left behind
 export let EVAC_PAR_S = 300; // full speed points if the city empties within this long after the outbreak (0 at 3x)
 export let SCORE_W_SAVED = 0.55; // round score weights (normalized by their sum)
 export let SCORE_W_SPEED = 0.15;
@@ -99,6 +101,8 @@ export let EVAC_WALK_MUL = 0.8; // 0.22: people in a zone walk to the nearest Ev
 export let MILL_MAX_DENS = 24; // 0.30: people inside a zone don't step into a cell holding more than this (6 per m2)
 export let SETTLE_DENS = 1; // 0.30.1: people/m2 above which people with nowhere to go in a zone move to emptier ground
 export let WAIT_RHO = 3; // 0.30: people/m2 in the crowd waiting at an Evac Point (its area grows with the crowd)
+export let EVAC_LOAD_EVERY_S = 0.5; // 0.65: while a lift is down, it loads the people at the pad this often
+export let EVAC_STICK = 3; // 0.65: cells of walking a person's current pad is worth over switching (no flicker between pads)
 export let EVAC_GATHER_D = 6; // cells from the pad where they stop and wait for the lift
 export let EVAC_LOAD_CELLS = 15; // 0.34: a full lift's worth of crowd at a pad counts as this many cells of walking (~one lift interval at a jog)
 export let EVAC_LOAD_R = 1.5; // 0.34: a pad's crowd = people within this many lift radii
@@ -239,6 +243,7 @@ export let SQUAD_GARRISON = 4, SQUAD_SNIPER = 2, SQUAD_PARA = 5;
 export let GREN_DMG = 300, GREN_SPLASH = 1.8, GREN_MAX_HITS = 8, GREN_EVERY_S = 2, GREN_AMMO = 12, GREN_MIN_PACK = 3;
 export let SQUAD_POLICE = 3, SQUAD_MILITIA = 4; // 0.52: police and militia are people too (design ruling)
 export let BUILDING_MAX_CELLS = 144;
+export let FORT_SPACING = 8; // 0.65: cells (16 m) between two Troops/Sniper forts; a block holds as many as fit
 export let SQUAD_SPREAD = 6; // cells from where it was placed that a rooftop squad spreads over
 export let SPOTTER_RATE = 2, SPOTTER_DMG = 100;
 // 0.49: soldiers in the street (Paratroopers) are bitten like people (BITE_CHANCE x SOLDIER_BITE_MUL); rooftop
@@ -298,6 +303,9 @@ export interface UnitSpec {
   eye?: number; // 0.33: gun height in meters (line of sight over buildings); default EYE_M
   maxHits?: number; // most infected one shell can hit (a packed crowd shields itself)
   salvo?: number; // shells per volley, scattered around the target (battleship broadsides)
+  /** 0.65: secondary guns and close-in mounts (battleship): each mount fires on its own at infected within range,
+   *  direct hits only, no minimum range. rate = shots per second per mount. */
+  secondary?: { range: number; rate: number; damage: number; mounts: number };
   /** A second, slower gun with a small blast (APC autocannon). Fires on its own timer, uses the same ammo. */
   cannon?: { range: number; rate: number; damage: number; splash: number; maxHits: number };
   range: number; // cells, before roof bonus
@@ -368,6 +376,7 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
   battleship: {
     name: "Battleship", foot: 5, cost: 12_000_000, deploy: 25, on: "water", range: 200, roofBonus: 0,
     rate: 0.3, damage: 900, ammo: Infinity, reloadsInZone: false, color: "#b0bec5", splash: 4, minRange: 12, maxHits: 25, salvo: 3,
+    secondary: { range: 40, rate: 3, damage: 120, mounts: 8 }, // 0.65: 5-inch secondaries + close-in mounts: the kill ring
     mobile: { speed: 1.8, hp: Infinity, leash: 120, nav: "water", flee: 999 },
   },
   para: {
@@ -401,7 +410,7 @@ export interface SupportSpec {
 export const SUPPORTS: Record<SupportKind, SupportSpec> = {
   evac: {
     name: "Evac Point", foot: 4, cost: 3_000_000, deploy: 10, radius: 12, color: "#fff176",
-    hint: "Click a rooftop, a street or a park inside your safe zone. A helipad or landing zone: every 12 s a lift flies people out of the zone. Each person evacuated is saved for good and brings $24,000 in federal evacuation funding. Lifts wave off when infected crowd the pad.",
+    hint: "Click a rooftop, a street or a park inside your safe zone. A helipad or landing zone: a lift lands, waits until it is full (or nobody else is on the way) and flies people out of the zone. Each person evacuated is saved for good and brings $24,000 in federal evacuation funding. Lifts wave off when infected crowd the pad.",
   },
   budget: {
     name: "Budget Office", foot: 4, cost: 1_000_000, deploy: 6, radius: 50, color: "#ffd54f",
@@ -565,7 +574,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.64.0";
+export const VERSION = "0.65.0";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -738,6 +747,8 @@ export let C4_COST = 250_000;
 
 /** APCs hold a post outside the zone; out of ammo they drive into the zone, reload, and drive back. */
 export let APC_RELOAD_S = 6;
+/** 0.65: tanks, APCs, police and militia head home for ammo below this share of a magazine (spares count). */
+export let AMMO_RTB = 0.3;
 
 /** Fuel depots: a few per map, set off during the battle for one huge blast (civilians too). */
 export let DEPOTS = 5, DEPOT_RADIUS = 11;
@@ -798,7 +809,7 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     transport: "UH-60 Black Hawk, anywhere (20 s)",
     vehicle: "helo_uh60",
     structDmg: "None (5.56mm carbines)",
-    desc: "Four riflemen flown in by helicopter anywhere on the map: onto a roof, where they dig into a sandbag fortification, or a street or park, inside or outside your zone. Slower to arrive than Paratroopers. Fortified, they hold perimeters and mow down packed runners; on the street they go where you send them. One fortified Troops squad per building.",
+    desc: "Four riflemen flown in by helicopter anywhere on the map: onto a roof, where they dig into a sandbag fortification, or a street or park, inside or outside your zone. Slower to arrive than Paratroopers. Fortified, they hold perimeters and mow down packed runners; on the street they go where you send them. A city block holds as many forts as fit, at least 16 m apart.",
     specials: ["+1 m range per building floor", "Infinite ammo when inside Safe Zone", "Lost soldiers can be replaced in battle (U)"],
   },
   sniper: {
@@ -806,7 +817,7 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     transport: "UH-60 Black Hawk rooftop insertion",
     vehicle: "helo_uh60",
     structDmg: "None (.50 BMG precision)",
-    desc: "A sniper and a spotter on a tall building. The sniper one-shots standard infected from far away; the spotter covers the roof with a rifle. One team per building.",
+    desc: "A sniper and a spotter on a tall building. The sniper one-shots standard infected from far away; the spotter covers the roof with a rifle. Forts stand at least 16 m apart.",
     specials: ["+5 m range per building floor (press {key:view.heights} for heights)", "1,000 dmg/shot counters high-HP Swimmer mutants", "Infinite ammo when inside Safe Zone"],
   },
   turret: {
@@ -855,7 +866,7 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     vehicle: "naval",
     structDmg: "Heavy (naval gunfire demolishes structures & craters land)",
     desc: "Heavily armed warship whose main batteries fire 3-shell broadsides up to 400 m inland, smashing hordes and leveling buildings across half the city.",
-    specials: ["3-shell salvos, 8.0 m blast radius each, heavy structural demolition", "Unlimited ammunition and invulnerable on water", "Click in Move Map mode to set target priority"],
+    specials: ["3-shell salvos, 8.0 m blast radius each, heavy structural demolition", "Secondary guns and close-in mounts kill infected within 80 m of the hull", "Unlimited ammunition and invulnerable on water", "Click in Move Map mode to set target priority"],
   },
   himars: {
     role: "Rocket Artillery (M142 HIMARS)",
@@ -1021,6 +1032,8 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   HORDE_BIG_MUL: [() => HORDE_BIG_MUL, v => { HORDE_BIG_MUL = v; }],
   HORDE_ROUTE_HEAT: [() => HORDE_ROUTE_HEAT, v => { HORDE_ROUTE_HEAT = v; }],
   EVAC_COST_MUL: [() => EVAC_COST_MUL, v => { EVAC_COST_MUL = v; }],
+  ZONE_EMPTY_ASK_S: [() => ZONE_EMPTY_ASK_S, v => { ZONE_EMPTY_ASK_S = v; }],
+  END_NAMED: [() => END_NAMED, v => { END_NAMED = v; }],
   EVAC_PAR_S: [() => EVAC_PAR_S, v => { EVAC_PAR_S = v; }],
   SCORE_W_SAVED: [() => SCORE_W_SAVED, v => { SCORE_W_SAVED = v; }],
   SCORE_W_SPEED: [() => SCORE_W_SPEED, v => { SCORE_W_SPEED = v; }],
@@ -1043,6 +1056,8 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   MILL_MAX_DENS: [() => MILL_MAX_DENS, v => { MILL_MAX_DENS = v; }],
   SETTLE_DENS: [() => SETTLE_DENS, v => { SETTLE_DENS = v; }],
   WAIT_RHO: [() => WAIT_RHO, v => { WAIT_RHO = v; }],
+  EVAC_LOAD_EVERY_S: [() => EVAC_LOAD_EVERY_S, v => { EVAC_LOAD_EVERY_S = v; }],
+  EVAC_STICK: [() => EVAC_STICK, v => { EVAC_STICK = v; }],
   EVAC_GATHER_D: [() => EVAC_GATHER_D, v => { EVAC_GATHER_D = v; }],
   EVAC_LOAD_CELLS: [() => EVAC_LOAD_CELLS, v => { EVAC_LOAD_CELLS = v; }],
   EVAC_LOAD_R: [() => EVAC_LOAD_R, v => { EVAC_LOAD_R = v; }],
@@ -1176,6 +1191,7 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   SQUAD_POLICE: [() => SQUAD_POLICE, v => { SQUAD_POLICE = v; }],
   SQUAD_MILITIA: [() => SQUAD_MILITIA, v => { SQUAD_MILITIA = v; }],
   BUILDING_MAX_CELLS: [() => BUILDING_MAX_CELLS, v => { BUILDING_MAX_CELLS = v; }],
+  FORT_SPACING: [() => FORT_SPACING, v => { FORT_SPACING = v; }],
   SQUAD_SPREAD: [() => SQUAD_SPREAD, v => { SQUAD_SPREAD = v; }],
   SPOTTER_RATE: [() => SPOTTER_RATE, v => { SPOTTER_RATE = v; }],
   SPOTTER_DMG: [() => SPOTTER_DMG, v => { SPOTTER_DMG = v; }],
@@ -1319,6 +1335,7 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   SUPPLY_CRATE_RADIUS: [() => SUPPLY_CRATE_RADIUS, v => { SUPPLY_CRATE_RADIUS = v; }],
   C4_COST: [() => C4_COST, v => { C4_COST = v; }],
   APC_RELOAD_S: [() => APC_RELOAD_S, v => { APC_RELOAD_S = v; }],
+  AMMO_RTB: [() => AMMO_RTB, v => { AMMO_RTB = v; }],
   DEPOTS: [() => DEPOTS, v => { DEPOTS = v; }],
   DEPOT_RADIUS: [() => DEPOT_RADIUS, v => { DEPOT_RADIUS = v; }],
   NOFIRE_M: [() => NOFIRE_M, v => { NOFIRE_M = v; }],

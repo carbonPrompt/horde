@@ -12,6 +12,14 @@ const BATTLE = (s: number) => [...BASE, "battle", `advance ${s}`];
 
 export const RECIPES: Recipe[] = [
   // ---------- stills ----------
+  // 0.65: Troops bought in battle fly straight to the click: ring, flight path, countdown
+  { ...FH, id: "troops-blackhawk", kind: "shot", camera: { x: 214, y: 46, scale: 4 }, crop: MAP,
+    setup: [...BATTLE(30), "tool garrison", "click 223,60", "advance 2.5", "cursor off"] },
+  // 0.65: the End round dialog: where you stand, who you'd leave behind
+  { ...FH, id: "end-round-dialog", kind: "shot", camera: { x: 191, y: 106, scale: 3 }, setup: [...BATTLE(70), "cursor off", "endask"] },
+  // 0.65: the squads roster folded by kind, a squad low on ammo pinned on top
+  { ...FH, id: "roster-folded", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 3 }, crop: [380, 566, 520, 178], // a laptop-size window
+    setup: [ZONE, "place garrison 172,78", "place garrison 205,78", "place garrison 172,126", "place garrison 210,126", "place sniper 186,78", "place sniper 192,126", "battle", "advance 12", "ammo garrison 20", "advance 2", "select 2,2", "cursor off"] },
   { ...FH, id: "battle-overview", kind: "shot", camera: { x: 191, y: 118, scale: 2.4 }, crop: MAP, setup: BATTLE(60) },
   { ...FH, id: "start-cursor-label", kind: "shot", camera: { x: 186, y: 92, scale: 6 }, crop: MAP, setup: [ZONE, "tool sniper", "hover 186,78"] },
   { ...FH, id: "units-ranges", kind: "shot", camera: { x: 182, y: 84, scale: 6 }, crop: MAP, setup: [...BASE, "key r"] },
@@ -29,7 +37,7 @@ export const RECIPES: Recipe[] = [
     setup: [ZONE, "place garrison 172,78", "place garrison 190,106", "place sniper 186,78", "battle", "advance 3", "select 190,106", "key Ctrl+1", "select 172,78", "key Ctrl+2", "select 186,78", "key Ctrl+3", "key 1", "cursor off"] },
   { ...FH, rev: 2, id: "clip-troops-fortify", kind: "clip", camera: { x: 191, y: 119, scale: 8 }, crop: [180, 140, 600, 180], seconds: 12.5,
     setup: [ZONE, "place garrison 191,119", "battle", "advance 3", "select 191,119", "click 192,126 right"], action: ["advance 12.5"] },
-  { ...FH, rev: 5, id: "controls-hud", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "select 172,78", "cursor off"] }, // 0.51 (0.63: the Grid card)
+  { ...FH, rev: 6, id: "controls-hud", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 340, 1366, 406], setup: [...BATTLE(3), "select 172,78", "cursor off"] }, // 0.51 (0.63: the Grid card)
   { ...FH, rev: 1, id: "grid-card-idle", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "cursor off"] }, // 0.63
   { ...FH, rev: 1, id: "grid-card-units", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "key z", "cursor off"] }, // 0.63
   // ---------- clips ----------
@@ -71,7 +79,7 @@ export const RECIPES: Recipe[] = [
   { ...FH, id: "howto-9-alert", kind: "clip", camera: { x: 191, y: 110, scale: 2.6 }, crop: MAP, seconds: 6, setup: [...BASE, "battle", "advance 4"], action: ["advance 6"] },
   { ...FH, id: "howto-10-late", kind: "shot", camera: { x: 191, y: 110, scale: 2.6 }, crop: MAP, setup: [...BASE, "battle", "advance 100", "cursor off"] },
   { ...FH, id: "howto-10-locked", kind: "shot", camera: { x: 191, y: 110, scale: 2.6 }, crop: MAP, setup: [...BASE, "battle", "advance 45", "key l", "advance 55", "cursor off"] },
-  { ...FH, id: "howto-11-menu", kind: "shot", camera: { x: 191, y: 106, scale: 4 }, crop: [455, 338, 505, 178], setup: [...BASE, "battle", "advance 5", "key b", "cursor off"] },
+  { ...FH, id: "howto-11-menu", kind: "shot", camera: { x: 191, y: 106, scale: 4 }, crop: [455, 338, 505, 178], setup: [...BASE, "battle", "advance 5", "key z", "cursor off"], rev: 2 }, // 0.65: Units is Z since 0.63
   { ...FH, id: "howto-11-nofire", kind: "shot", camera: { x: 191, y: 112, scale: 4 }, crop: MAP, setup: [...BASE, "ability airstrike", "battle", "advance 20", "tool airstrike", "hover 191,124"] },
   // 0.57: the after-action report (a bigger window: the report is a full-screen page)
   { ...FH, id: "end-report-overview", kind: "shot", size: [1600, 900], crop: [40, 20, 1520, 800], camera: { x: 191, y: 106, scale: 3 }, setup: [...BASE, "battle", "advance 240", "endround", "report overview", "cursor off"] },

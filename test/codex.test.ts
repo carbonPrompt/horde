@@ -278,8 +278,8 @@ test("minor #11: no em dash anywhere the Codex shows text", () => {
 });
 
 test("0.49: squad pages say how many soldiers and the one-per-building rule", () => {
-  expect(statRows("unit-garrison")).toContainEqual(["Squad", "4 soldiers, one fortified squad per building"]); // 0.50
-  expect(statRows("unit-sniper")).toContainEqual(["Squad", "Sniper + spotter, one team per building"]);
+  expect(statRows("unit-garrison")).toContainEqual(["Squad", "4 soldiers, forts at least 16 m apart"]); // 0.50 (0.65: spacing, not one per building)
+  expect(statRows("unit-sniper")).toContainEqual(["Squad", "Sniper + spotter, forts at least 16 m apart"]);
   expect(statRows("unit-para")).toContainEqual(["Squad", "5 soldiers"]);
   expect(statRows("unit-apc").some(r => r[0] === "Squad")).toBe(false);
   const g = allEntries().find(e => e.id === "unit-garrison")!;
@@ -360,4 +360,11 @@ test("0.62: a Battle Events entry says what counts and what it pays", () => {
   expect(e).toBeTruthy();
   const txt = JSON.stringify(e);
   for (const w of ["Mayor", "class", "research", "power station", "score", "XP"]) expect(txt).toContain(w);
+});
+
+test("0.65 review: the Troops buying paragraph reads as whole sentences", () => {
+  const { allEntries } = require("../src/codex");
+  const body = allEntries().find((e: any) => e.id === "soldiers").body as string;
+  expect(body).not.toMatch(/until they are down and pulls/);
+  expect(body).toMatch(/A helicopter pulls them out in \d+ s when you sell them\./);
 });

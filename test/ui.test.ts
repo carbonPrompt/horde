@@ -609,11 +609,12 @@ test("review I2 (and a 0.59 slip): live achievements and the Inventory refresh r
   expect(dev).not.toContain("checkLiveAchievements");
 });
 
-test("0.61: build menu tiles are 48 px with a 44 px picture; the orders column never squeezes", () => {
+test("0.61: build menu tiles are 48 px with a 44 px picture; the orders column never squeezes (0.65: one line, sized by --bt)", () => {
   const html = require("fs").readFileSync(import.meta.dir + "/../index.html", "utf8") as string;
-  expect(html).toMatch(/\.btile \{[^}]*width: 48px; height: 48px;/);
-  expect(html).toMatch(/\.btile img \{ width: 44px; height: 44px;/);
-  expect(html).toMatch(/#hud \{\s*grid-column: 1; display: grid; grid-template-columns: 176px [^;]*minmax\(372px, 1\.7fr\) max-content;/);
+  expect(html).toMatch(/\.btile \{[^}]*width: var\(--bt, 48px\); height: var\(--bt, 48px\);/);
+  expect(html).toMatch(/\.btile img \{ width: calc\(var\(--bt, 48px\) - 4px\); height: calc\(var\(--bt, 48px\) - 4px\);/);
+  expect(html).toMatch(/#bgrid \{[^}]*flex-wrap: nowrap;[^}]*overflow: hidden;/);
+  expect(html).toMatch(/#hud \{\s*grid-column: 1; display: grid; grid-template-columns: 176px [^;]*minmax\(452px, 700px\) max-content;/);
   expect(html).toMatch(/height: 178px;/);
 });
 

@@ -86,26 +86,35 @@ function sameBuilding(s: Sim): [[number, number], [number, number]] {
   throw new Error("no building big enough");
 }
 
-test("one Garrison and one Sniper team per building; a Sniper may share with a Garrison", () => {
+/** Two cells of one building inside the zone exactly `d` apart (Chebyshev) along a row or column. */
+function sameBuildingApart(s: Sim, d: number): [[number, number], [number, number]] {
+  for (let i = 0; i < s.inZone.length; i++) {
+    if (s.inZone[i] !== 1 || s.map.tile[i] !== BUILDING) continue;
+    const x = i % s.w, y = (i / s.w) | 0, id = s.buildingId[i];
+    for (const [dx, dy] of [[d, 0], [0, d]]) {
+      const j = s.idx(x + dx, y + dy);
+      if (x + dx < s.w && y + dy < s.h && s.inZone[j] === 1 && s.buildingId[j] === id) return [[x, y], [x + dx, y + dy]];
+    }
+  }
+  throw new Error("no building that big");
+}
+
+test("0.65: squads share a building when their forts are FORT_SPACING apart; closer is refused, Troops and Snipers together", () => {
+  expect(C.FORT_SPACING).toBe(8);
   const s = new Sim(42, { budget: 400_000_000 });
   expect(s.setZone(zoneAt(s))).toBeNull();
-  const [a, b] = sameBuilding(s);
+  const [a, b] = sameBuildingApart(s, C.FORT_SPACING);
   expect(s.place("garrison", a[0], a[1])).toBeNull();
-  expect(s.canPlace("garrison", b[0], b[1])).toBe("One Troops squad per building.");
-  expect(s.place("garrison", b[0], b[1])).toBe("One Troops squad per building.");
-  expect(s.place("sniper", b[0], b[1])).toBeNull();
+  expect(s.place("garrison", b[0], b[1])).toBeNull(); // same block, far enough apart
   const g = s.units.find(u => u.kind === "garrison")!;
   expect(g.soldiers!.length).toBe(4);
   for (const so of g.soldiers!) expect(s.buildingId[Math.floor(so.y) * s.w + Math.floor(so.x)]).toBe(s.buildingId[a[1] * s.w + a[0]]);
-  const sn = s.units.find(u => u.kind === "sniper")!;
-  expect(sn.soldiers!.map(x => x.role)).toEqual(["sniper", "spotter"]);
-  // a second sniper team on that building is refused
-  const spots: [number, number][] = [];
-  const id = s.buildingId[a[1] * s.w + a[0]];
-  for (let i = 0; i < s.inZone.length; i++) if (s.buildingId[i] === id) spots.push([i % s.w, (i / s.w) | 0]);
-  const msgs = new Set(spots.map(([x, y]) => s.canPlace("sniper", x, y)));
-  expect(msgs.has(null)).toBe(false);
-  expect(msgs.has("One Sniper team per building.")).toBe(true);
+  // anything closer than FORT_SPACING to either fort is refused, for Snipers too
+  const s2 = new Sim(42, { budget: 400_000_000 }); expect(s2.setZone(zoneAt(s2))).toBeNull();
+  const [p, q] = sameBuildingApart(s2, 4);
+  expect(s2.place("garrison", p[0], p[1])).toBeNull();
+  expect(s2.canPlace("sniper", q[0], q[1])).toBe("Too close to another squad's fort (16 m apart).");
+  expect(s2.place("garrison", q[0], q[1])).toBe("Too close to another squad's fort (16 m apart).");
 });
 
 test("removing a Garrison frees its building", () => {

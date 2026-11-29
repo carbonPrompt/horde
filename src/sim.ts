@@ -25,6 +25,8 @@ import { labelBuildings, makeSquad, squadSize, soldierStats, type Soldier, fireT
 /** 0.36: levels that count for the roof range bonus (real towers stay tall but don't outrange the map). */
 export const roofLv = (lv: number) => Math.min(lv, C.ROOF_BONUS_MAX_LV);
 
+/** 0.65: refusal when a fort would sit closer than FORT_SPACING to another. */
+export const FORT_CLOSE = "Too close to another squad's fort (16 m apart).";
 export const CIV = 0, INF = 1, DEAD = 2, SAFE_CIV = 3; // SAFE_CIV: civilian inside the safe zone
 /** 0.62: Sim.bevMark values. */
 export const BM_SHELTER = 1, BM_CREW = 2, BM_WAIT = 3, BM_CREW_LIVE = 4;
@@ -38,6 +40,7 @@ export interface Support {
   spawnT?: number;
   liftT?: number; // Evac Point: seconds to the next lift
   pickupAt?: number; // Evac Point: battle time the inbound lift touches down
+  down?: boolean; aboard?: number; loadT?: number; // 0.65: the lift is on the pad, loading; people aboard so far; seconds to the next load pass
 }
 
 /** A way into the city along the map edge: a road, highway, rail line, bridge or the river. */
@@ -72,11 +75,15 @@ export interface Unit {
   ammo: number; // Infinity when it reloads inside the zone
   cooldown: number;
   cooldown2?: number; // second gun (APC autocannon)
+  cooldowns2?: number[]; // 0.65: secondary mounts (battleship), one cooldown each
   kiting?: boolean; // backing away from infected while firing
   kills: number;
   sid?: number; // 0.57: the recorder's index for this unit
   drop?: number; // 0.59: the paratrooper drop (recorder strike index) this squad came from
   reserve?: number; resT?: number; dry?: boolean; resPaid?: number; resMags?: number; // 0.60: batteries' rounds beyond the magazine, reload countdown; out of ammo (pinged once)
+  lossT?: number; // 0.65: battle time it last lost a soldier (roster: lost soldiers, for a while)
+  hitT?: number; // 0.65: battle time infected last reached one of its soldiers (roster: under attack)
+  needsAmmo?: boolean; // 0.65: waiting at the wall low on ammo with nothing in the zone to give it (pinged once)
   waitingSupply?: boolean; waitAt?: [number, number]; supplyAgainT?: number; // supplyAgainT: no new trip to the wall before this (review I4) // 0.60: parked at the wall for an engineer; the spot it is going to
   shotX: number; shotY: number; shotT: number; // last shot, for tracers
   mode?: C.TargetMode;
@@ -88,6 +95,7 @@ export interface Unit {
   parentUnit?: Unit;
   dismounted?: boolean;
   deployT?: number; // bought mid-battle: seconds until it is set up
+  inbound?: [number, number]; // 0.65: Troops/Snipers by Black Hawk: where the helicopter comes in from (cells), while deploying
   extractT?: number; // being sold mid-battle: seconds until it is pulled out (and refunded)
   // Mobile units (APC, gunboat, paratroopers, police, militia): their own little brain.
   post?: [number, number]; // where you put it; it roams within its leash of this
@@ -148,6 +156,7 @@ export interface Transport {
   color: string;
   label?: string;
   air?: string; // which airframe to draw when the kind alone doesn't say (A-10, AC-130, MC-130, Tomahawk)
+  waitFor?: Support; // 0.65: an evac lift: it hovers on the pad while this pad's lift is down
 }
 export interface Parachute {
   kind: "trooper" | "supply" | "apc";
@@ -974,6 +983,7 @@ export class Sim {
    *  rebuilt as wall moves people who were already safe). */
   noteSafe(k: number) {
     if (this.phase === "plan" || k < 0 || k >= this.civN) return;
+    this.armEndAsk(); // 0.65: someone came into a zone: the empty-zones ask waits for it to empty again
     const e = this.lastEv[k];
     if (e >= 0 && this.evCode[e] === EV_SAFE) return;
     this.note(k, EV_SAFE, this.zoneIndexAt(this.ax[k], this.ay[k]));
@@ -1389,16 +1399,20 @@ export class Sim {
     if (spec.on === "any") return "That unit can't be built.";
     const near = this.overlapAt(spec.foot, x, y);
     if (near) return near;
-    if (troop && t === BUILDING && this.buildingTaken(kind, x, y)) return kind === "garrison" ? "One Troops squad per building." : "One Sniper team per building.";
+    if (troop && t === BUILDING && this.fortTooClose(x, y)) return FORT_CLOSE; // 0.65: any number per block, forts FORT_SPACING apart
     if (this.remaining() < this.unitCost(kind, x, y)) return "Not enough budget.";
     return null;
   }
 
-  /** 0.49: a squad of this kind already stands on the building at x,y (one Garrison / Sniper team per building). */
-  buildingTaken(kind: C.UnitKind, x: number, y: number, except?: Unit) {
-    const id = this.buildingId[this.idx(x, y)];
-    return id >= 0 && this.units.some(u => u !== except && u.kind === kind && (u.hp === undefined || u.hp > 0) && u.fort !== "descend"
-      && this.buildingId[u.fort === "climb" ? this.idx(u.fortAt![0], u.fortAt![1]) : this.idx(Math.floor(u.x), Math.floor(u.y))] === id); // 0.50: a squad climbing up counts
+  /** 0.65: another Troops or Sniper squad's fort (up, climbing, or flown in onto a roof) is closer than FORT_SPACING
+   *  cells (Chebyshev) to x,y. Replaces 0.49's one squad per building: a block holds as many forts as fit. */
+  fortTooClose(x: number, y: number, except?: Unit): boolean {
+    return this.units.some(u => {
+      if (u === except || (u.kind !== "garrison" && u.kind !== "sniper") || (u.hp !== undefined && u.hp <= 0)) return false;
+      if (u.fort !== "up" && u.fort !== "climb") return false;
+      const [fx, fy] = u.fort === "climb" ? u.fortAt! : [Math.floor(u.x), Math.floor(u.y)];
+      return Math.max(Math.abs(fx - x), Math.abs(fy - y)) < C.FORT_SPACING;
+    });
   }
   /** 0.50: the open street/park cell next to the building at (bx,by) nearest (nx,ny): where a squad climbs up or comes down. */
   buildingBase(bx: number, by: number, nx: number, ny: number, insideOnly = false): [number, number] | null {
@@ -1444,8 +1458,8 @@ export class Sim {
     if (u.fortT > 0) return;
     const spec = C.UNITS[u.kind], [x, y] = u.fortAt!, living = (u.soldiers ?? []).filter(so => so.alive);
     if (u.fort === "climb") {
-      if (this.buildingTaken(u.kind, x, y, u)) { // someone else got up there first
-        this.orderLog.push(u.kind === "garrison" ? "One Troops squad per building." : "One Sniper team per building.");
+      if (this.fortTooClose(x, y, u)) { // someone else got up there first
+        this.orderLog.push(FORT_CLOSE);
         u.fort = undefined; u.fortAt = undefined; u.ai = "hold"; u.orders = []; u.cmd = false; u.holdAt = [Math.floor(u.x), Math.floor(u.y)];
         return;
       }
@@ -1658,7 +1672,7 @@ export class Sim {
       if (u.deployT > 0) {
         const info = C.UNIT_INFO[kind];
         if (info.vehicle === "helo_uh60") {
-          this.spawnHelo("helo_uh60", x + 0.5, y + 0.5, u.deployT + 1.5, u.deployT * 0.45, spec.color, `UH-60: ${spec.name}`);
+          this.spawnHelo("helo_uh60", x + 0.5, y + 0.5, u.deployT + 1.5, u.deployT * 0.45, spec.color, `UH-60: ${spec.name}`, this.heloFrom?.[0], this.heloFrom?.[1]);
         } else if (info.vehicle === "helo_ch47") {
           this.spawnHelo("helo_ch47", x + 0.5, y + 0.5, u.deployT + 1.8, u.deployT * 0.45, spec.color, `CH-47: ${spec.name}`);
         } else if (info.vehicle === "c130_apc") {
@@ -2201,7 +2215,7 @@ export class Sim {
           this.damageTerrain(p.x, p.y, C.NUKE_RADIUS, 255);
           this.hurtWalls(p.x, p.y, C.NUKE_RADIUS, 1e9);
           for (let i = this.units.length - 1; i >= 0; i--) { const u = this.units[i]; if (hyp(u.x - p.x, u.y - p.y) <= C.NUKE_RADIUS && u.hp !== -1) u.hp = 0; }
-          for (let i = this.supports.length - 1; i >= 0; i--) { const b = this.supports[i]; if (hyp(b.x - p.x, b.y - p.y) <= C.NUKE_RADIUS) { this.lostLog.push(b.kind); this.supports.splice(i, 1); } }
+          for (let i = this.supports.length - 1; i >= 0; i--) { const b = this.supports[i]; if (hyp(b.x - p.x, b.y - p.y) <= C.NUKE_RADIUS) { if (b.down) this.liftOff(b, true); this.lostLog.push(b.kind); this.supports.splice(i, 1); } }
           this.fallout.push({ x: p.x, y: p.y, r: C.FALLOUT_RADIUS, until: this.time + C.FALLOUT_S, strike: p.strike });
           this.blasts.push({ x: p.x, y: p.y, r: C.NUKE_RADIUS, t: this.time, color: "#f4ff81" });
           this.refreshAuras(); this.fieldDirty = true;
@@ -2431,17 +2445,25 @@ export class Sim {
     for (const [, x, y] of cells.slice(0, 400)) { err = this.place(kind, x, y); if (!err || err === "Not enough budget.") return err; }
     return err;
   }
-  /** 0.50 review I6: the Troops/Sniper build tool in battle: the squad deploys from the zone under the cursor (or the
-   *  nearest zone) and, if a roof was clicked, sets off to fortify it. */
+  /** 0.50 review I6: the Troops/Sniper build tool in battle. 0.65: a UH-60 flies the squad straight to the clicked
+   *  spot (the planning placing rules apply), coming in from the map edge nearest the nearest zone; on a roof it is
+   *  inserted fortified, on open ground it holds there. `inbound` keeps the entry point for the marker and flight path. */
   placeTroopsAt(kind: "garrison" | "sniper", x: number, y: number): string | null {
-    let z = this.zoneAt(x, y);
-    if (z < 0) { let bd = Infinity; this.zones.forEach((p, i) => { const cx = p.reduce((a, q) => a + q[0], 0) / p.length, cy = p.reduce((a, q) => a + q[1], 0) / p.length, d = (cx - x) ** 2 + (cy - y) ** 2; if (d < bd) { bd = d; z = i; } }); }
-    if (z < 0) return "Draw a safe zone first.";
-    const e = this.placeFromZone(kind, z);
+    if (this.phase !== "battle") return this.place(kind, x, y);
+    if (!this.zones.length) return "Draw a safe zone first.";
+    let zx = 0, zy = 0, bd = Infinity;
+    for (const p of this.zones) { const cx = p.reduce((a, q) => a + q[0], 0) / p.length, cy = p.reduce((a, q) => a + q[1], 0) / p.length, d = (cx - x) ** 2 + (cy - y) ** 2; if (d < bd) { bd = d; zx = cx; zy = cy; } }
+    const entry = this.nearestEdgePoint(zx, zy);
+    this.heloFrom = entry;
+    const e = this.place(kind, x, y);
+    this.heloFrom = undefined;
     if (e) return e;
-    if (this.map.tile[this.idx(x, y)] === BUILDING) this.issue(this.units[this.units.length - 1], { k: "fortify", x, y }, false); // a taken roof: it just waits in the zone
+    const u = this.units[this.units.length - 1];
+    if (u.deployT && u.deployT > 0) u.inbound = [entry[0], entry[1]];
     return null;
   }
+  /** 0.65: where the next UH-60 deploy comes in from (placeTroopsAt), else the map edge nearest its target. */
+  private heloFrom?: [number, number];
   /** 0.50: up on a roof as a fortified squad (or an old fixed rooftop unit): can't be bitten, doesn't walk. */
   isFortified(u: Unit): boolean { const spec = C.UNITS[u.kind]; return u.fort === "up" || (!spec.mobile && spec.on === "building"); }
   canOrder(u: Unit): boolean { return !!C.UNITS[u.kind].mobile && !u.parentUnit && u.extractT === undefined; }
@@ -2458,7 +2480,7 @@ export class Sim {
       if (u.kind !== "garrison" && u.kind !== "sniper") return "Only Troops and Snipers fortify.";
       const rx = q.x, ry = q.y;
       if (rx < 0 || ry < 0 || rx >= this.w || ry >= this.h || this.map.tile[this.idx(rx, ry)] !== BUILDING || this.buildingId[this.idx(rx, ry)] < 0) return "Click a roof to fortify.";
-      if (this.buildingTaken(u.kind, rx, ry, u)) return u.kind === "garrison" ? "One Troops squad per building." : "One Sniper team per building.";
+      if (this.fortTooClose(rx, ry, u)) return FORT_CLOSE;
       const side = this.inZone[this.idx(Math.floor(u.x), Math.floor(u.y))] === 1; // climb from the squad's side of the wall
       const base = (side && this.buildingBase(rx, ry, u.x, u.y, true)) || this.buildingBase(rx, ry, u.x, u.y);
       if (!base) return "No way up there.";
@@ -2479,6 +2501,7 @@ export class Sim {
       const last = list[list.length - 1];
       if (last && last.k !== "escort") { q.px = last.x; q.py = last.y; } else { q.px = u.x; q.py = u.y; }
     }
+    if (u.ai === "supply" || u.waitingSupply) { u.waitingSupply = false; u.waitAt = undefined; u.needsAmmo = false; u.ai = "hunt"; u.supplyAgainT = this.time + C.SUPPLY_RETRY_S; } // 0.65 review: the player's order wins over the trip to the wall
     u.orders = [...list, q]; u.cmd = true; u.standby = false; u.recallOrders = undefined; // a new order takes it off the recall
     return null;
   }
@@ -2603,6 +2626,7 @@ export class Sim {
       for (let i = this.transports.length - 1; i >= 0; i--) {
         const tr = this.transports[i];
         tr.t += dt;
+        if (tr.waitFor?.down && this.supports.includes(tr.waitFor)) { const lg = (tr.dur - tr.hoverS) / 2; if (tr.t > lg + 0.1) tr.t = lg + 0.1; } // 0.65: on the pad until it lifts off
         if (tr.t >= tr.dur) { this.transports.splice(i, 1); continue; }
         if (tr.hoverS > 0) {
           const leg = (tr.dur - tr.hoverS) / 2;
@@ -4246,9 +4270,10 @@ export class Sim {
         else if (d) { const a = C.AIM_SWAY * Math.sin(this.time * 0.3 + k * 2.399963), ca = Math.cos(a), sa = Math.sin(a); dx = d[0] * ca - d[1] * sa; dy = d[0] * sa + d[1] * ca; routed = true; }
       }
       if (safe) { // just inside: walk on in, away from the gate
-        const pf = this.hasPads && this.inZone[ci] === 1 && !meetHold ? this.padField[ci] : 65535;
+        const fld = this.hasPads ? this.fieldFor(k) : this.padField; // 0.65: the person's own pad
+        const pf = this.hasPads && this.inZone[ci] === 1 && !meetHold ? fld[ci] : 65535;
         const d = this.inZone[ci] !== 1 ? (this.routeAt(this.civDir, x, y) ? [this.rdx, this.rdy] : null)
-          : (pf !== 65535 && pf > C.EVAC_GATHER_D ? (queue = true, this.downhill(this.padGo, cx, cy)) : null) // on to the Evac Point (a queue: they stop where it's full)
+          : (pf !== 65535 && pf > C.EVAC_GATHER_D ? (queue = true, this.downhill(fld, cx, cy)) : null) // on to the Evac Point (a queue: they stop where it's full)
             ?? (this.depth[ci] < C.GATE_CLEAR_DEPTH ? this.inward(cx, cy) : null); // clear of the gate; deeper in they settle
         if (d) { const a = C.AIM_SWAY * Math.sin(this.time * 0.3 + k * 2.399963), ca = Math.cos(a), sa = Math.sin(a); dx = d[0] * ca - d[1] * sa; dy = d[0] * sa + d[1] * ca; }
         else if (this.dens[ci] > C.SETTLE_DENS * C.CELL_M * C.CELL_M) { // nowhere to be: move off toward emptier ground, filling the zone evenly
@@ -4358,9 +4383,10 @@ export class Sim {
       if (dn > C.CIV_JAM_DENS) sp *= Math.max(0.35, C.CIV_JAM_DENS / dn);
     }
     // 0.22: people know where the Evac Points are and walk the zone's streets to the nearest one
-    const pf = this.hasPads && this.inZone[ci] === 1 && this.hp[k] <= 0 ? this.padField[ci] : 65535;
+    const fld = this.hasPads ? this.fieldFor(k) : this.padField; // 0.65: the person's own pad
+    const pf = this.hasPads && this.inZone[ci] === 1 && this.hp[k] <= 0 ? fld[ci] : 65535;
     if (pf !== 65535 && pf > this.gatherD) {
-      const d = this.downhill(this.padGo, this.ax[k] | 0, this.ay[k] | 0);
+      const d = this.downhill(fld, this.ax[k] | 0, this.ay[k] | 0);
       if (d) { this.hx[k] = d[0]; this.hy[k] = d[1]; sp = C.CIV_SPEED * C.EVAC_WALK_MUL * dt; }
     }
     let hx = this.hx[k], hy = this.hy[k];
@@ -4409,6 +4435,7 @@ export class Sim {
       const b = this.supports[i];
       if (b.extractT !== undefined) {
         b.extractT -= dt;
+        if (b.down) this.liftOff(b, false); // 0.65: a pad being pulled out sends its lift away
         if (b.extractT <= 0) {
           this.battleSpend -= b.paid;
           this.soldLog.push(b.kind);
@@ -4481,9 +4508,19 @@ export class Sim {
     if (aurasChanged) this.refreshAuras();
   }
 
-  /** Evac Point: a lift comes in on a timer, waves off if the pad is swarmed, else flies a load of people out. */
+  /** Evac Point: a lift comes in on a timer and lands; it waves off if the pad is swarmed. 0.65: it stays down,
+   *  loading people as they reach the pad, and lifts off when full or when nobody else in the zone is heading here. */
   private stepEvac(b: Support, dt: number) {
-    const x = b.x + 0.5, y = b.y + 0.5;
+    const x = b.x + 0.5, y = b.y + 0.5, cap = Math.max(1, Math.round(C.EVAC_CAP * this.popMul));
+    if (b.down) {
+      b.loadT = (b.loadT ?? 0) - dt;
+      if (b.loadT > 0) return;
+      b.loadT = C.EVAC_LOAD_EVERY_S;
+      if (this.countInf(x, y, C.SUPPORTS.evac.radius, C.EVAC_ABORT_INF, false, true) >= C.EVAC_ABORT_INF) { this.liftOff(b, true); return; }
+      const n = this.loadLift(b, cap - (b.aboard ?? 0));
+      if ((b.aboard ?? 0) >= cap || (n === 0 && this.headingTo(b) === 0)) this.liftOff(b, false);
+      return;
+    }
     if (b.pickupAt !== undefined) {
       if (this.time < b.pickupAt) return;
       b.pickupAt = undefined;
@@ -4496,33 +4533,71 @@ export class Sim {
         this.liftsAborted++; this.liftLog.push({ kind: "abort", n: 0, x: b.x, y: b.y }); St.event(this.stats, St.SE_LIFT_ABORT, this.time, b.x, b.y); this.ping("abort", b.x, b.y); // 0.48
         b.liftT = C.EVAC_EVERY_S * 0.5; return;
       }
-      // load the people nearest the pad, inside the zone
-      const cap = Math.round(C.EVAC_CAP * this.popMul), R = C.SUPPORTS.evac.radius;
-      let n = 0;
-      for (let rr = 4; rr <= R && n < cap; rr += 4) {
-        const b0x = Math.max(0, ((x - rr) / BUCKET) | 0), b1x = Math.min(this.bw - 1, ((x + rr) / BUCKET) | 0);
-        const b0y = Math.max(0, ((y - rr) / BUCKET) | 0), b1y = Math.min(this.bh - 1, ((y + rr) / BUCKET) | 0);
-        for (let by = b0y; by <= b1y && n < cap; by++) for (let bx = b0x; bx <= b1x && n < cap; bx++)
-          for (let k = this.headC[by * this.bw + bx]; k !== -1 && n < cap; k = this.next[k]) {
-            if (this.state[k] !== SAFE_CIV) continue;
-            const dx = this.ax[k] - x, dy = this.ay[k] - y;
-            if (dx * dx + dy * dy > rr * rr) continue;
-            this.state[k] = DEAD; n++; this.note(k, EV_EVAC); // flown out
-          }
-      }
-      this.evacuated += n; this.liftsFlown++;
-      St.event(this.stats, St.SE_LIFT, this.time, b.x, b.y, n); // 0.57
-      if (this.dev.income) this.evacPay += n * C.EVAC_PAY * this.incomeMul / this.popMul;
-      this.liftLog.push({ kind: "ok", n, x: b.x, y: b.y });
-      b.liftT = C.EVAC_EVERY_S;
+      b.down = true; b.aboard = 0; b.loadT = 0; // 0.65: on the pad; the first load pass runs next step
       return;
     }
     b.liftT = (b.liftT ?? 2) - dt;
     if (b.liftT > 0) return;
-    // inbound: a Chinook flies in, sets down for a moment, flies out
+    // 0.65: nobody waiting or on the way: no lift (they used to fly in and out empty)
+    if (this.headingTo(b) === 0 && !this.anySafeNear(x, y, C.SUPPORTS.evac.radius)) { b.liftT = C.EVAC_EVERY_S * 0.5; return; }
+    // inbound: a Chinook flies in, sets down until it lifts off, flies out
     b.pickupAt = this.time + 3;
     this.spawnHelo("helo_ch47", x, y, 6, 1.5, C.SUPPORTS.evac.color, "EVAC LIFT");
+    this.transports[this.transports.length - 1].waitFor = b;
   }
+  /** 0.65: load the people nearest the pad, inside the zone, up to max. They are flown out (evacuated) now. */
+  private loadLift(b: Support, max: number): number {
+    const x = b.x + 0.5, y = b.y + 0.5, R = C.SUPPORTS.evac.radius, o = this.padDist.length ? this.padList.indexOf(b) : -1;
+    let n = 0;
+    // 0.65: people who walked here for this pad board first, then anyone else at the pad (pads set close together
+    // share one crowd)
+    for (const own of o >= 0 ? [true, false] : [false])
+    for (let rr = 4; rr <= R && n < max; rr += 4) {
+      const b0x = Math.max(0, ((x - rr) / BUCKET) | 0), b1x = Math.min(this.bw - 1, ((x + rr) / BUCKET) | 0);
+      const b0y = Math.max(0, ((y - rr) / BUCKET) | 0), b1y = Math.min(this.bh - 1, ((y + rr) / BUCKET) | 0);
+      for (let by = b0y; by <= b1y && n < max; by++) for (let bx = b0x; bx <= b1x && n < max; bx++)
+        for (let k = this.headC[by * this.bw + bx]; k !== -1 && n < max; k = this.next[k]) {
+          if (this.state[k] !== SAFE_CIV || (own && this.personPad[k] !== o)) continue;
+          const dx = this.ax[k] - x, dy = this.ay[k] - y;
+          if (dx * dx + dy * dy > rr * rr) continue;
+          this.state[k] = DEAD; n++; this.note(k, EV_EVAC); // flown out
+        }
+    }
+    if (n) {
+      this.armEndAsk(); // 0.65: they were in the zone a moment ago
+      b.aboard = (b.aboard ?? 0) + n;
+      this.evacuated += n;
+      if (this.dev.income) this.evacPay += n * C.EVAC_PAY * this.incomeMul / this.popMul;
+    }
+    return n;
+  }
+  /** 0.65: the lift on this pad takes off with whoever is aboard (aborted: it was swarmed while down). */
+  private liftOff(b: Support, aborted: boolean) {
+    const n = b.aboard ?? 0;
+    b.down = false; b.aboard = 0; b.loadT = undefined;
+    if (aborted && (n > 0 || this.anySafeNear(b.x + 0.5, b.y + 0.5, C.SUPPORTS.evac.radius))) {
+      this.liftsAborted++; this.liftLog.push({ kind: "abort", n, x: b.x, y: b.y }); St.event(this.stats, St.SE_LIFT_ABORT, this.time, b.x, b.y); this.ping("abort", b.x, b.y);
+    }
+    if (n > 0) {
+      this.liftsFlown++;
+      St.event(this.stats, St.SE_LIFT, this.time, b.x, b.y, n); // 0.57
+      if (!aborted) this.liftLog.push({ kind: "ok", n, x: b.x, y: b.y });
+    }
+    b.liftT = aborted ? C.EVAC_EVERY_S * 0.5 : C.EVAC_EVERY_S;
+  }
+  /** 0.65: people in the zones on their way to this pad now (their street leads here, per the last pad-field build). */
+  headingTo(b: Support | undefined): number {
+    const o = b ? this.padList.indexOf(b) : -1; if (o < 0) return 0;
+    const pp = this.personPad, f = this.padField; let n = 0;
+    for (let k = 0; k < this.civN; k++) {
+      if (this.state[k] !== SAFE_CIV || (pp[k] ?? -1) !== o) continue;
+      const ci = this.idx(this.ax[k] | 0, this.ay[k] | 0);
+      if (this.inZone[ci] === 1 && f[ci] !== 65535) n++;
+    }
+    return n;
+  }
+  padList: Support[] = [];
+  padHeading: number[] = [];
 
   /** 0.22: walking distance inside the zone to the nearest active Evac Point (65535 = no pad reachable). */
   padField = new Uint16Array(0);
@@ -4589,53 +4664,86 @@ export class Sim {
     this.buildPadGo(padSeeds, seedCells);
   }
   /** 0.34: which pad to walk to. People pick the pad that gets them out soonest, not just the nearest: a pad's
-   *  crowd counts as extra walking (EVAC_LOAD_CELLS per full lift already waiting there), so once one pad has a
-   *  queue the people behind it head for an emptier pad in the zone (playtest: "actively and urgently look for the evac
-   *  point"). padField stays the plain walking distance (who is standing at a pad); padGo only steers. */
+   *  crowd counts as extra walking (EVAC_LOAD_CELLS per full lift). 0.65: each person is given a pad (personPad):
+   *  the nearest people claim first, everyone already heading to a pad counts toward its crowd, so a burst at one pad
+   *  splits over the zone's pads instead of the whole crowd swinging from pad to pad. Each pad has its own walking
+   *  field (padDist). padField stays the plain walking distance to the nearest pad. */
   padGo = new Uint16Array(0);
+  padDist: Uint16Array[] = [];
+  personPad = new Int8Array(0);
+  private padKs = new Int32Array(0); private padAt = new Int32Array(0); private padOrd = new Int32Array(0); // 0.65 review: buildPadGo scratch
   private buildPadGo(pads: { b: Support; from: number; to: number }[], seedCells: Int32Array) {
     const cells = this.w * this.h, f = this.padField;
-    if (pads.length < 2) { this.padGo = f; return; }
-    if (this.padGo.length !== cells || this.padGo === f) this.padGo = new Uint16Array(cells);
-    const g = this.padGo, q = this.padQ, cap = Math.max(1, Math.round(C.EVAC_CAP * this.popMul)), R = C.SUPPORTS.evac.radius * C.EVAC_LOAD_R;
-    g.fill(65535);
-    // each pad's crowd: people in the zone around it
-    const load = pads.map(({ b }) => {
-      const x = b.x + 0.5, y = b.y + 0.5;
-      const b0x = Math.max(0, ((x - R) / BUCKET) | 0), b1x = Math.min(this.bw - 1, ((x + R) / BUCKET) | 0);
-      const b0y = Math.max(0, ((y - R) / BUCKET) | 0), b1y = Math.min(this.bh - 1, ((y + R) / BUCKET) | 0);
-      let n = 0;
-      for (let by = b0y; by <= b1y; by++) for (let bx = b0x; bx <= b1x; bx++)
-        for (let k = this.headC[by * this.bw + bx]; k !== -1; k = this.next[k]) {
-          if (this.state[k] !== SAFE_CIV) continue;
-          const dx = this.ax[k] - x, dy = this.ay[k] - y;
-          if (dx * dx + dy * dy <= R * R) n++;
-        }
-      return Math.min(C.EVAC_LOAD_MAX, Math.round((n / cap) * C.EVAC_LOAD_CELLS));
+    this.padGo = f;
+    const prev = this.padList;
+    this.padList = pads.map(p => p.b);
+    if (this.personPad.length !== this.n) this.personPad = new Int8Array(this.n).fill(-1);
+    const pp = this.personPad;
+    if (pads.length < 2) { this.padDist = []; pp.fill(pads.length ? 0 : -1); this.padHeading = [this.headingTo(pads[0]?.b)]; return; }
+    const remap = prev.map(b => this.padList.indexOf(b));
+    this.padDist.length = Math.min(this.padDist.length, pads.length);
+    pads.forEach((p, i) => {
+      if (!this.padDist[i] || this.padDist[i].length !== cells) this.padDist[i] = new Uint16Array(cells);
+      this.fieldFrom(seedCells.subarray(p.from, p.to), this.padDist[i]);
     });
-    const order = pads.map((_, i) => i).sort((p0, p1) => load[p0] - load[p1]);
-    // breadth-first, level by level, from every pad's street; each pad's street joins at the level of its crowd cost
-    const nxt = this.padGoQ.length === cells ? this.padGoQ : (this.padGoQ = new Int32Array(cells));
-    let cur = q, curN = 0, oi = 0, d = load[order[0]];
-    while (curN || oi < order.length) {
-      while (oi < order.length && load[order[oi]] <= d) {
-        const p = pads[order[oi++]];
-        for (let j = p.from; j < p.to; j++) { const c = seedCells[j]; if (g[c] > d) { g[c] = d; cur[curN++] = c; } }
+    const cap = Math.max(1, Math.round(C.EVAC_CAP * this.popMul));
+    // everyone in a zone with a way to a pad, nearest first (counting sort on the walking distance: 200k people in ~ms)
+    const ks = this.padKs.length >= this.civN ? this.padKs : (this.padKs = new Int32Array(this.civN));
+    const at = this.padAt.length >= this.civN ? this.padAt : (this.padAt = new Int32Array(this.civN));
+    let nk = 0, maxD = 0;
+    for (let k = 0; k < this.civN; k++) {
+      if (this.state[k] !== SAFE_CIV) continue;
+      const ci = this.idx(this.ax[k] | 0, this.ay[k] | 0);
+      if (this.inZone[ci] !== 1 || f[ci] === 65535) { pp[k] = -1; continue; }
+      at[k] = ci; ks[nk++] = k; if (f[ci] > maxD) maxD = f[ci];
+    }
+    const bins = new Int32Array(maxD + 2);
+    for (let j = 0; j < nk; j++) bins[f[at[ks[j]]] + 1]++;
+    for (let d = 1; d < bins.length; d++) bins[d] += bins[d - 1];
+    const order = this.padOrd.length >= nk ? this.padOrd : (this.padOrd = new Int32Array(Math.max(nk, 1)));
+    for (let j = 0; j < nk; j++) { const k = ks[j]; order[bins[f[at[k]]]++] = k; } // stable: lower k first within a distance
+    const cnt = pads.map(() => 0);
+    for (let j = 0; j < nk; j++) {
+      const k = order[j], ci = at[k], was = pp[k] >= 0 && pp[k] < remap.length ? remap[pp[k]] : -1;
+      let best = -1, bc = Infinity;
+      for (let p = 0; p < pads.length; p++) {
+        const d = this.padDist[p][ci]; if (d === 65535) continue;
+        const c = d + Math.min(C.EVAC_LOAD_MAX, (cnt[p] / cap) * C.EVAC_LOAD_CELLS) - (p === was ? C.EVAC_STICK : 0);
+        if (c < bc) { bc = c; best = p; }
       }
-      if (!curN) { d = load[order[oi]]; continue; }
-      const out = cur === q ? nxt : q;
-      let outN = 0;
-      const d1 = d + 1;
-      if (d1 >= 65535) break;
-      for (let i = 0; i < curN; i++) {
-        const c = cur[i], cx = c % this.w;
-        if (g[c] !== d) continue;
-        for (const n of [cx > 0 ? c - 1 : -1, cx < this.w - 1 ? c + 1 : -1, c - this.w, c + this.w]) {
-          if (n < 0 || n >= cells || f[n] === 65535 || g[n] <= d1) continue;
-          g[n] = d1; out[outN++] = n;
-        }
-      }
-      cur = out; curN = outN; d = d1;
+      pp[k] = best; if (best >= 0) cnt[best]++;
+    }
+    this.padHeading = cnt;
+  }
+  /** 0.65: the walking field a person follows to their pad (their own pad's, else the nearest pad's). */
+  fieldFor(k: number): Uint16Array {
+    const o = this.personPad[k] ?? -1;
+    return this.padDist.length && o >= 0 && o < this.padDist.length ? this.padDist[o] : this.padField;
+  }
+  /** 0.65: walking distance inside the zones from these street cells, around units first, then squeezing past them
+   *  (the same two passes as buildPadField, for one pad). */
+  private fieldFrom(seeds: ArrayLike<number>, f: Uint16Array) {
+    const cells = this.w * this.h, q = this.padGoQ.length === cells ? this.padGoQ : (this.padGoQ = new Int32Array(cells));
+    f.fill(65535);
+    let qh = 0, qt = 0;
+    for (let i = 0; i < seeds.length; i++) { const c = seeds[i]; if (f[c] === 65535) { f[c] = 0; q[qt++] = c; } }
+    const open = (n: number) => n >= 0 && n < cells && f[n] === 65535 && this.inZone[n] === 1 && walkable(this.map.tile[n]);
+    while (qh < qt) {
+      const c = q[qh++], cx = c % this.w, d = f[c] + 1;
+      for (const n of [cx > 0 ? c - 1 : -1, cx < this.w - 1 ? c + 1 : -1, c - this.w, c + this.w]) { if (!open(n) || this.occ[n]) continue; f[n] = d; q[qt++] = n; }
+    }
+    const first = qt, seeds2: number[] = [];
+    for (let i = 0; i < first; i++) {
+      const c = q[i], cx = c % this.w;
+      for (const n of [cx > 0 ? c - 1 : -1, cx < this.w - 1 ? c + 1 : -1, c - this.w, c + this.w]) { if (!open(n) || !this.occ[n]) continue; f[n] = Math.min(65534, f[c] + C.SQUEEZE_COST); seeds2.push(n); }
+    }
+    if (!seeds2.length) return;
+    seeds2.sort((x, y) => f[x] - f[y]);
+    qh = 0; qt = 0;
+    for (const n of seeds2) q[qt++] = n;
+    while (qh < qt) {
+      const c = q[qh++], cx = c % this.w, d = Math.min(65534, f[c] + 1);
+      for (const n of [cx > 0 ? c - 1 : -1, cx < this.w - 1 ? c + 1 : -1, c - this.w, c + this.w]) { if (!open(n)) continue; f[n] = d; q[qt++] = n; }
     }
   }
   private padGoQ = new Int32Array(0);
@@ -4697,6 +4805,7 @@ export class Sim {
       if (u.fort === "climb" || u.fort === "descend") { this.stepFort(u, dt); continue; } // 0.50: busy on the wall: no firing
       if (spec.mobile && !u.fort) { this.think(u, dt); if (u.ai === "home" || u.ai === "reload" || u.ai === "leave") continue; }
       if (u.standby) continue; // 0.45: stand by = hold fire
+      if (spec.secondary) this.fireSecondary(u, dt); // 0.65: the battleship's kill ring
       if (u.soldiers) { this.fireSquad(u, dt); continue; } // 0.49: every soldier is a firing point
       while (u.cooldown <= 0 && u.ammo >= 1) {
         const t = spec.minRange ? this.farTarget(u, spec.minRange) : this.pickTarget(u);
@@ -4746,6 +4855,39 @@ export class Sim {
     }
   }
 
+  /** 0.65: secondary guns and close-in mounts: each mount picks its own infected within range (different targets
+   *  this tick), direct hits, small-arms tracers from the hull. Never people or units: it only aims at infected. */
+  private fireSecondary(u: Unit, dt: number) {
+    const sec = C.UNITS[u.kind].secondary!, fx = u.x + 0.5, fy = u.y + 0.5, R = sec.range * (u.range / C.UNITS[u.kind].range);
+    const cd = u.cooldowns2 ??= new Array(sec.mounts).fill(0);
+    const taken: number[] = [];
+    for (let m = 0; m < sec.mounts; m++) {
+      cd[m] -= dt;
+      while (cd[m] <= 0) {
+        const t = this.nearestFree(fx, fy, R, taken);
+        if (t < 0) { cd[m] = 0; break; }
+        taken.push(t);
+        cd[m] += 1 / (sec.rate * (u.rateMul ?? 1));
+        this.shoot(u, this.ax[t], this.ay[t], SHOT_SMALL, SHOT_MPS[SHOT_SMALL]);
+        this.hp[t] -= sec.damage;
+        if (this.hp[t] <= 0) { this.state[t] = DEAD; this.recordKill(t, u); }
+      }
+    }
+  }
+  /** 0.65: the nearest infected within r of (x,y) not in `skip`, -1 if none. */
+  private nearestFree(x: number, y: number, r: number, skip: number[]): number {
+    let best = -1, bd = r * r, budget = 600; // a packed horde: any close one will do
+    const b0x = Math.max(0, ((x - r) / BUCKET) | 0), b1x = Math.min(this.bw - 1, ((x + r) / BUCKET) | 0);
+    const b0y = Math.max(0, ((y - r) / BUCKET) | 0), b1y = Math.min(this.bh - 1, ((y + r) / BUCKET) | 0);
+    for (let by = b0y; by <= b1y; by++) for (let bx = b0x; bx <= b1x; bx++)
+      for (let k = this.head[by * this.bw + bx]; k !== -1; k = this.next[k]) {
+        if (--budget <= 0) return best;
+        if (this.state[k] !== INF || skip.includes(k)) continue;
+        const dx = this.ax[k] - x, dy = this.ay[k] - y, d = dx * dx + dy * dy;
+        if (d <= bd) { bd = d; best = k; }
+      }
+    return best;
+  }
   /** 0.52: a fortified squad that has not fired for ROOF_IDLE_S shuffles: now and then one soldier walks (slowly) to a
    *  free firing point of its building. Cosmetic; each soldier fires from wherever it stands. Stops when shooting starts. */
   private stepRoofShuffle(dt: number) {
@@ -4862,6 +5004,7 @@ export class Sim {
       if ((this.tick + Math.floor(u.x)) % 3 === 0) { // 0.50: u.x is fractional once a squad has walked (it was never bitten then)
         for (const so of living) {
           if (this.nearest(so.x, so.y, C.BITE_RANGE, INF, 255, 20) < 0) continue;
+          u.hitT = this.time; // 0.65: under attack (the roster puts it on top)
           if (r() < BITE_P3 * C.SOLDIER_BITE_MUL) this.turnSoldier(u, so, infHpScale);
         }
       }
@@ -4872,7 +5015,7 @@ export class Sim {
   }
   /** 0.49: a bitten soldier turns where they stand (at the nearest open cell). */
   private turnSoldier(u: Unit, so: Soldier, infHpScale: number) {
-    so.alive = false; this.soldiersTurned++;
+    so.alive = false; this.soldiersTurned++; u.lossT = this.time; // 0.65: the roster flags recent losses
     let x = so.x, y = so.y;
     if (this.tileAt(x | 0, y | 0) === BUILDING) {
       let bd = Infinity;
@@ -5028,8 +5171,8 @@ export class Sim {
     const head = u.orders?.[0];
     if (head?.k === "fortify" && arrived(head, fx, fy)) { // 0.50: at the foot of the building: start climbing
       u.orders = []; u.goal = undefined; u.nav = undefined;
-      if (this.buildingTaken(u.kind, head.px!, head.py!, u)) {
-        this.orderLog.push(u.kind === "garrison" ? "One Troops squad per building." : "One Sniper team per building.");
+      if (this.fortTooClose(head.px!, head.py!, u)) {
+        this.orderLog.push(FORT_CLOSE);
         u.cmd = false; u.ai = "hold"; u.holdAt = [Math.floor(u.x), Math.floor(u.y)]; return;
       }
       u.fort = "climb"; u.fortT = C.FORTIFY_S; u.fortAt = [head.px!, head.py!];
@@ -5145,7 +5288,8 @@ export class Sim {
     u.thinkT = (u.thinkT ?? 0) - dt;
     if (u.thinkT <= 0) {
       u.thinkT = 1.5;
-      const low = u.ammo !== Infinity && u.ammo + (u.reserve ?? 0) < spec.ammo * 0.15; // 0.60: spares count
+      const rtb = u.kind === "apc" || u.kind === "tank" || u.kind === "police" || u.kind === "militia"; // 0.65: these come home for ammo
+      const low = u.ammo !== Infinity && u.ammo + (u.reserve ?? 0) < spec.ammo * (rtb ? C.AMMO_RTB : 0.15); // 0.60: spares count
       const hurt = mob.hp !== Infinity && u.hp! < mob.hp * 0.35;
       const crowd = this.countInf(fx, fy, 5, 30);
       const troop = u.kind === "garrison" || u.kind === "sniper"; // 0.50: no flee, no reload trip, no hunting: orders or hold
@@ -5154,14 +5298,18 @@ export class Sim {
         else { u.ai = "hold"; u.goal = undefined; u.nav = undefined; }
       } else if (mob.nav === "air" && (low || u.ammo < 1)) {
         u.ai = "home"; // fly back to the zone to rearm
-      } else if (u.ai === "supply" || ((low || hurt) && (u.kind === "apc" || u.kind === "tank" || u.kind === "police" || u.kind === "militia") && this.supply.length && !u.parentUnit
-        && this.time >= (u.supplyAgainT ?? 0) && this.supplyHelps(u))) {
+      } else if (u.ai === "supply" || ((low || hurt) && rtb && this.supply.length && !u.parentUnit && !(u.cmd && u.orders?.length) // 0.65 review: not while carrying out an order
+        && this.time >= (u.supplyAgainT ?? 0) && (low || this.supplyHelps(u)))) { // 0.65: low on ammo it comes home even with nothing to give it
         // 0.60: no gates open for supply: drive to a spot at the wall, clear of every entrance, and wait
         const full = spec.ammo * (1 + Sup.basicLoad(Sup.ammoClass(u.kind), u.kind)), onHand = u.ammo + (u.reserve ?? 0), hurtNow = mob.hp !== Infinity && u.hp! < mob.hp;
-        const release = () => { u.waitingSupply = false; u.waitAt = undefined; u.ai = "hunt"; };
+        const release = () => { u.waitingSupply = false; u.waitAt = undefined; u.ai = "hunt"; u.needsAmmo = false; };
+        const lowNow = onHand < spec.ammo * C.AMMO_RTB;
         if (u.waitingSupply && onHand >= full && !hurtNow) release();
-        // review I4: never latched for good: out of engineer reach, no crew left, or nothing to fill it with (and enough to fight) -> back to fighting, try again later
-        else if (u.waitingSupply && (!inEngineerReach(this, Math.floor(fx), Math.floor(fy)) || !this.supplyHelps(u) || (!hurtNow && !this.supplyCanFill(u) && onHand >= spec.ammo * 0.15))) { release(); u.supplyAgainT = this.time + C.SUPPLY_RETRY_S; }
+        // review I4: never latched for good: out of engineer reach, or enough to fight with and nothing to fill it with or no crew -> back to fighting, try again later
+        else if (u.waitingSupply && (!inEngineerReach(this, Math.floor(fx), Math.floor(fy)) || (!lowNow && (!this.supplyHelps(u) || (!hurtNow && !this.supplyCanFill(u)))))) { release(); u.supplyAgainT = this.time + C.SUPPLY_RETRY_S; }
+        // 0.65: low and nothing to give it: it waits at the wall (still firing) and pings "needs ammo" once
+        else if (u.waitingSupply && !this.supplyHelps(u)) { if (!u.needsAmmo) { u.needsAmmo = true; this.ping("ammo", fx, fy); } }
+        else if (u.waitingSupply) u.needsAmmo = false;
         else if (!u.waitingSupply) {
           if (u.ai !== "supply" || !u.waitAt) { u.waitAt = this.supplyWaitSpot(u) ?? [fx | 0, fy | 0]; u.ai = "supply"; this.navTo(u, this.idx(u.waitAt[0], u.waitAt[1])); }
           if (hyp(fx - u.waitAt[0] - 0.5, fy - u.waitAt[1] - 0.5) < 1.2) u.waitingSupply = true;
@@ -5748,6 +5896,40 @@ export class Sim {
   }
   /** 0.30.1: the player ends the round (only stragglers left): people inside the zone count as saved, the zone
    *  holds them until the lifts take them; everyone still outside is left behind. */
+  /** 0.65: where the player stands if they end the round now, and who they leave behind (the End round dialog).
+   *  score/medal: the round score as it stands with the zone counted as saved. named: up to END_NAMED living people
+   *  outside every zone, heads of household first. */
+  endRoundSummary(): { flown: number; inZone: number; outside: number; refusing: number; splitFamilies: number; named: number[]; score: number; medal: string | null; timeS: number } {
+    const c = this.counts(), sc = this.scoreNow("", c.safe);
+    let split = 0;
+    const named: number[] = [], others: number[] = [];
+    for (let k = 0; k < this.civN; k++) {
+      const lead = this.famLead[k];
+      if (lead === k && this.famSize[k] >= 2) {
+        let inside = false, out = false;
+        for (let m = k; m < Math.min(k + this.famSize[k], this.civN); m++) { if (this.state[m] === SAFE_CIV) inside = true; else if (this.state[m] === CIV) out = true; }
+        if (inside && out) split++;
+      }
+      if (this.state[k] !== CIV || named.length >= C.END_NAMED || this.inZone[this.idx(this.ax[k] | 0, this.ay[k] | 0)] === 1) continue;
+      if (lead === k) named.push(k); else if (others.length < C.END_NAMED) others.push(k);
+    }
+    for (const k of others) if (named.length < C.END_NAMED) named.push(k);
+    return { flown: this.evacuated, inZone: c.safe, outside: c.civ - c.refusing, refusing: c.refusing, splitFamilies: split, named, score: sc.score, medal: sc.medal, timeS: this.time };
+  }
+  /** 0.65: true once when every zone has been empty for ZONE_EMPTY_ASK_S after at least one lift flew (the game asks
+   *  whether to end the round); asks again only after someone comes into a zone and it empties again. */
+  offerEnd(): boolean {
+    if (this.phase !== "battle" || this.roundDone || !this.outbreak || this.liftsFlown === 0) return false;
+    let safe = false;
+    for (let k = 0; k < this.civN && !safe; k++) if (this.state[k] === SAFE_CIV) safe = true;
+    if (safe) { this.armEndAsk(); return false; }
+    if (this.endAsked || this.time - this.lastSafeT < C.ZONE_EMPTY_ASK_S) return false;
+    this.endAsked = true;
+    return true;
+  }
+  private lastSafeT = 0; private endAsked = false;
+  /** 0.65: someone is (or just was) in a zone: the empty-zones ask re-arms. */
+  private armEndAsk() { this.lastSafeT = this.time; this.endAsked = false; }
   endRoundNow(): string | null {
     if (this.phase !== "battle" || this.roundDone) return "No round to end.";
     if (!this.outbreak) return "Wait for the outbreak first.";

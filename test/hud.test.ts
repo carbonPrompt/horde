@@ -138,3 +138,21 @@ test("0.63 slot: null keys fill free slots; the first item wins a taken slot", (
 test("0.63 slot: never more than 15", () => {
   expect(gridSlots(Array.from({ length: 20 }, (_, i) => ({ item: i, key: null }))).filter(x => x !== null).length).toBe(15);
 });
+
+import { cardFloats } from "../src/hud";
+test("0.65: every info card may grow over the map when too tall, the selection's too (shown through a probe)", () => {
+  expect(cardFloats("hover-item")).toBe(true);
+  expect(cardFloats("hover-entity")).toBe(true);
+  expect(cardFloats("selection")).toBe(true);
+  expect(cardFloats("idle")).toBe(false);
+});
+
+import { buildTileSize } from "../src/hud";
+test("0.65: build menu pictures fit one line: 48 px when there is room, shrinking to 28, never wrapping", () => {
+  expect(buildTileSize(13 * 48 + 12 * 4, 13)).toBe(48);
+  expect(buildTileSize(2000, 8)).toBe(48);
+  expect(buildTileSize(500, 13)).toBe(Math.floor((500 - 12 * 4) / 13)); // 34
+  expect(buildTileSize(372, 13)).toBe(28); // the floor (0.65 review: 28, so a 1366 laptop at 125% fits)
+  expect(buildTileSize(372, 8)).toBe(43);
+  expect(buildTileSize(0, 0)).toBe(48);
+});

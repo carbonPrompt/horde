@@ -33,6 +33,16 @@ export function personState(sim: Sim, k: number): { text: string; color: string 
   return { text: "Dead", color: "#94a3b8" };
 }
 
+/** 0.65: one line for the End round dialog: who, how old, what they are doing and where, and family still out. */
+export function leftBehindLine(sim: Sim, k: number, places?: Places): string {
+  const p = personAt(sim, k); if (!p) return "";
+  const cell = sim.idx(sim.ax[k] | 0, sim.ay[k] | 0), st = places?.streetNear(cell), state = personState(sim, k).text.toLowerCase();
+  const lead = sim.famLead[k], size = lead >= 0 ? sim.famSize[k] : 1;
+  let out = 0;
+  if (lead >= 0) for (let m = lead; m < Math.min(lead + size, sim.civN); m++) if (m !== k && sim.state[m] === CIV) out++;
+  return `${fullName(p)}, ${p.age}: ${state}${st ? ` near ${st}` : ""}${out ? `, with ${out} family` : ""}`;
+}
+
 /** True while k can still be followed (walking or in a zone, round not over for them). */
 export function followable(sim: Sim, k: number): boolean {
   return k >= 0 && k < sim.civN && sim.fate[k] === 0 && (sim.state[k] === CIV || sim.state[k] === SAFE_CIV);

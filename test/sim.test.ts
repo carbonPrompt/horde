@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { Sim, INF, SAFE_CIV } from "../src/sim";
+import { Sim, INF, SAFE_CIV, SHOT_SHELL } from "../src/sim";
 import type { Support } from "../src/sim";
 import { BUILDING, WATER } from "../src/map";
 import * as C from "../src/config";
@@ -177,7 +177,7 @@ test("gunboat patrols the river; battleship shells from it", () => withWarning45
   }
   let salvo = 0; // battleship fires 3-shell broadsides
   // 0.28: a broadside is fired in one go and its shells land a beat apart: count the rounds fired per volley
-  for (let i = 0; i < 20 * 150; i++) { s.step(); const sh = s.shots.filter(r => r.kind === "battleship" && r.t >= s.time - 1e-6).length; salvo = Math.max(salvo, sh); }
+  for (let i = 0; i < 20 * 150; i++) { s.step(); const sh = s.shots.filter(r => r.kind === "battleship" && r.cls === SHOT_SHELL && r.t >= s.time - 1e-6).length; salvo = Math.max(salvo, sh); } // 0.65: main battery shells only (the secondaries fire tracers)
   expect(salvo).toBe(C.UNITS.battleship.salvo!);
   expect(boat.x !== start[0] || boat.y !== start[1]).toBe(true);
   expect(s.map.tile[s.idx((boat.x + 0.5) | 0, (boat.y + 0.5) | 0)] === 3 || s.map.tile[s.idx((boat.x + 0.5) | 0, (boat.y + 0.5) | 0)] === 4).toBe(true);
@@ -1585,13 +1585,9 @@ test("0.34: a pad in the middle of a wide block still gets a route; a backed-up 
     for (let j = 0; j < 12 && k < 1200; j++, k++) { s.state[k] = SAFE_CIV; s.ax[k] = x + 0.1 + (j % 4) * 0.25; s.ay[k] = y + 0.1 + ((j / 4) | 0) * 0.3; }
   }
   for (let i = 0; i < 25; i++) s.step();
-  // a cell a bit nearer 229 than 203 by plain distance now costs less via 203
-  let tested = 0;
-  for (let x = 207; x <= 222; x++) {
-    const i = s.idx(x, 249); if (a.padField[i] === 65535) continue;
-    if (a.padGo[i] !== a.padField[i]) tested++;
-  }
-  expect(tested).toBeGreaterThan(0);
+  // 0.65: people are given pads; with 1200 piled at the 229 pad, part of that crowd is sent to the idle 203 pad
+  const p203 = s.supports.find(b => b.kind === "evac" && b.x === 203 && b.y === 241)!;
+  expect(s.headingTo(p203)).toBeGreaterThan(0);
 });
 
 // ---- 0.35.1: Evac Points on a rooftop or on open ground

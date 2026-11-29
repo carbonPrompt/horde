@@ -1,0 +1,93 @@
+// 0.65: layout check in headless Chrome. At a few window sizes: every build menu is one line with no scrolling,
+// and every unit's info card (selected and hovered) shows all of its lines (nothing clipped, nothing off screen).
+// Writes a screenshot per size and per failure to the given folder (default: a temp dir). Exit 1 on any failure.
+// Usage: bun tools/fitcheck.ts [outDir]   (builds dist first)
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { CdpClient } from "./shots/cdp";
+
+const ROOT = resolve(import.meta.dir, "..");
+const out = process.argv[2] ?? mkdtempSync(join(tmpdir(), "fitcheck-"));
+mkdirSync(out, { recursive: true });
+Bun.spawnSync(["bun", join(ROOT, "build.ts")], { cwd: ROOT, stdout: "ignore", stderr: "inherit" });
+const SIZES: [number, number][] = [[1920, 1080], [1600, 900], [1366, 768], [1093, 614]]; // 1093: a 1366 laptop at 125%
+// Fairhaven: a zone with a pad and supports (buffs), a mix of units inside and outside it
+const SETUP = ["zone 165,82 217,130 165,130", "zone 165,82 217,82 217,130 165,130", "gate 217,98", "place evac 191,106", "place command 200,112", "place radio 182,112", "place supply 205,96",
+  "place sniper 186,78", "place garrison 172,78", "place turret 178,72", "place mortar 195,90", "place apc 190,100", "place tank 176,118", "place howitzer 205,120", "place himars 170,95", "battle", "advance 25"];
+
+const port = 9800 + Math.floor(Math.random() * 150), prof = mkdtempSync(join(tmpdir(), "fit-chrome-"));
+const chrome = Bun.spawn(["google-chrome", "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--no-first-run", "--mute-audio", "--hide-scrollbars", "--window-size=1920,1080", "about:blank"], { stdout: "ignore", stderr: "ignore" });
+const fails: string[] = [];
+try {
+  let ws = "";
+  for (let i = 0; i < 100 && !ws; i++) { try { const t = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json() as any[]; ws = t.find(x => x.type === "page")?.webSocketDebuggerUrl ?? ""; } catch { /* starting */ } if (!ws) await Bun.sleep(100); }
+  if (!ws) throw new Error("headless Chrome did not start");
+  const cdp = await CdpClient.connect(ws);
+  await cdp.send("Page.enable");
+  const shot = async (name: string) => { const r = await cdp.send("Page.captureScreenshot", { format: "png" }) as { data: string }; writeFileSync(join(out, `${name}.png`), Buffer.from(r.data, "base64")); };
+  for (const [w, h] of SIZES) {
+    await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await cdp.send("Page.navigate", { url: "file://" + join(ROOT, "dist/horde.html") + "?shots=1" });
+    for (let i = 0; i < 100 && !(await cdp.eval("!!(window.hordeShot && document.readyState === 'complete')")); i++) await Bun.sleep(100);
+    await cdp.eval(`hordeShot.load("fairhaven", 101, 600, []); hordeShot.run(["camera 191,106 4"]); try { hordeShot.run(${JSON.stringify(SETUP.slice(1))}); } catch (e) { console.warn(String(e)); }`, 300000);
+    // build menus: one line, no scroll, on every tab
+    const tabs = await cdp.eval(`[...document.querySelectorAll('#btabs button')].map(b => b.dataset.cat)`) as string[];
+    for (const t of tabs) {
+      const r = await cdp.eval(`(() => { document.querySelector('#btabs button[data-cat="${t}"]').click(); const g = document.getElementById('bgrid'), tiles = [...g.querySelectorAll('.btile')];
+        const tops = new Set(tiles.map(e => e.offsetTop)); const last = tiles[tiles.length - 1]?.getBoundingClientRect(), gr = g.getBoundingClientRect();
+        return { n: tiles.length, rows: tops.size, scrollX: g.scrollWidth > g.clientWidth + 1, scrollY: g.scrollHeight > g.clientHeight + 1, cut: last ? last.right > gr.right + 0.5 : false, size: tiles[0]?.offsetWidth }; })()`) as any;
+      const bad = r.rows !== 1 || r.scrollX || r.scrollY || r.cut;
+      console.log(`${w}x${h} build ${t}: ${r.n} tiles, ${r.rows} row(s), ${r.size} px${bad ? "  FAIL" : ""}`);
+      if (bad) { fails.push(`${w}x${h} build ${t} ${JSON.stringify(r)}`); await shot(`fail-${w}-build-${t}`); }
+    }
+    const hs = await cdp.eval(`(() => { const e = document.getElementById('hud'); return { sw: e.scrollWidth, cw: e.clientWidth }; })()`) as { sw: number; cw: number };
+    if (hs.sw > hs.cw + 1) { fails.push(`${w}x${h} bottom panel scrolls sideways (${hs.sw} > ${hs.cw})`); await shot(`fail-${w}-panel`); }
+    await shot(`panel-${w}x${h}`);
+    // info cards: select each unit, then hover it
+    const units = await cdp.eval(`horde.sim.units.map((u, i) => [i, u.kind, Math.floor(u.x), Math.floor(u.y)])`) as [number, string, number, number][];
+    for (const [i, kind] of units) {
+      for (const how of ["select", "hover"] as const) {
+        const [x, y] = await cdp.eval(`(() => { const u = horde.sim.units[${i}]; return [Math.floor(u.x), Math.floor(u.y)]; })()`) as [number, number]; // mobile units move
+        // selected: then the pointer goes to an empty corner, so the card shown is the selection's, not a hover card
+        await cdp.eval(`hordeShot.run(["select 2,2", "${how} ${x},${y}"${how === "select" ? ', "hover 2,2"' : ""}]); hordeShot.step(0.2);`);
+        const r = await cdp.eval(`(() => { const b = document.getElementById('infocard'); if (!b || b.hidden) return null; const rc = b.getBoundingClientRect();
+          const cell = document.getElementById('hud-info'), cr = cell.getBoundingClientRect(), fl = b.classList.contains('float');
+          const wide = [...b.querySelectorAll('*')].filter(e => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map(e => (e.textContent || '').trim().slice(0, 30));
+          return { float: fl, wide, clip: wide.length > 0 || b.scrollHeight > b.clientHeight + 1 || (!fl && (rc.bottom > cr.bottom + 0.5 || cell.scrollHeight > cell.clientHeight + 1)), off: rc.top < 0 || rc.bottom > innerHeight + 0.5, h: Math.round(rc.height), cellH: Math.round(cr.height), cellSH: cell.scrollHeight }; })()`) as any;
+        if (!r) { fails.push(`${w}x${h} card ${how} ${kind}#${i}: no card shown`); continue; }
+        if (process.env.FITDBG) console.log(w, how, kind, JSON.stringify(r));
+        const bad = r.clip || r.off;
+        if (bad) { fails.push(`${w}x${h} card ${how} ${kind}#${i} ${JSON.stringify(r)}`); await shot(`fail-${w}-card-${how}-${kind}-${i}`); }
+      }
+    }
+    console.log(`${w}x${h} cards: ${units.length} units checked selected + hovered`);
+    // 0.65: the card stays after the pointer leaves (nothing selected); pointing at its box slides it up over the map
+    const gg = units.find(u => u[1] === "garrison");
+    if (gg) {
+      const card = `(() => { const b = document.getElementById('infocard'); return b.hidden ? null : { title: b.querySelector('.ip-title')?.textContent ?? '', float: b.classList.contains('float') }; })()`;
+      await cdp.eval(`hordeShot.run(["select 2,2", "hover ${gg[2]},${gg[3]}"]); hordeShot.step(0.2);`);
+      const t0 = (await cdp.eval(card))?.title;
+      await cdp.eval(`hordeShot.run(["hover 3,3"]); hordeShot.step(0.2);`);
+      const kept = await cdp.eval(card);
+      if (!kept || kept.title !== t0 || kept.float) fails.push(`${w}x${h} sticky: card after leaving ${JSON.stringify(kept)} (was ${t0})`);
+      const c = await cdp.eval(`(() => { const r = document.getElementById('hud-info').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`) as [number, number];
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: c[0], y: c[1] });
+      await cdp.eval(`hordeShot.step(0.2)`);
+      const up = await cdp.eval(card);
+      if (!up || up.title !== t0 || !up.float) fails.push(`${w}x${h} sticky: pointing at the box should slide it up ${JSON.stringify(up)}`);
+      await shot(`sticky-up-${w}x${h}`);
+      await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 400, y: 300 });
+      await cdp.eval(`hordeShot.run(["hover 3,3"]); hordeShot.step(0.2)`);
+      const down = await cdp.eval(card);
+      if (!down || down.title !== t0 || down.float) fails.push(`${w}x${h} sticky: back in its box after leaving ${JSON.stringify(down)}`);
+      console.log(`${w}x${h} sticky card: kept "${kept?.title}", slides up ${!!up?.float}`);
+    }
+    const g = units.find(u => u[1] === "garrison"); // a selected squad's card, for the eye
+    if (g) { await cdp.eval(`hordeShot.run(["select 2,2", "select ${g[2]},${g[3]}", "hover 2,2"]); hordeShot.step(0.2);`); await shot(`card-select-${w}x${h}`); }
+  }
+  cdp.close();
+} finally { chrome.kill(); rmSync(prof, { recursive: true, force: true }); }
+console.log(`shots in ${out}`);
+if (fails.length) { console.error(fails.join("\n")); process.exit(1); }
+console.log("fitcheck: all pass");

@@ -1,10 +1,11 @@
 import * as C from "./config";
 import { BRIDGE, BUILDING, CityMap, INFRA_HIGHWAY, INFRA_RAIL, INFRA_STATION, PARK, ROAD, WATER } from "./map";
 import { fetchLiveOsmCity } from "./osm";
-import { CIV, INF, SAFE_CIV, SHOT_CANNON, SHOT_ROCKET, SHOT_SHELL, SHOT_SNIPER, Sim } from "./sim";
+import { CIV, FORT_CLOSE, INF, SAFE_CIV, SHOT_CANNON, SHOT_ROCKET, SHOT_SHELL, SHOT_SNIPER, Sim } from "./sim";
 import type { Score, Entity, Orbit, Unit } from "./sim";
 import { groupsToPlan, groupsFromPlan, pruneGroups, assignGroup, groupUnits, groupSummary } from "./groups";
-import { commandCard, selectionGrid, infoSource, buildTabs, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
+import { commandCard, selectionGrid, infoSource, cardFloats, buildTileSize, buildTabs, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
+import { rosterGroups, rosterLine, TROUBLE_WORDS } from "./roster";
 import { menuAfterMapClick, QUICK_SLOTS, keyLabel, keyFor, keyOf, actionFor, setBinds, cleanKeys, overrides, bindProblem, binds, withKeys, menuStep, menuOfTool, MENU_NAME, MENU_ITEMS, controlsRows, resetGroup, presetDefaults, setPreset, preset, presetSwitchResets, type Group, type Binds, type Ctx, type MenuId, type Preset } from "./keymap";
 import { orderIcon } from "./ordericons";
 import { cleanQuickbar, setSlot, swapSlots, clearSlot, type Slots } from "./quickbar";
@@ -49,13 +50,14 @@ import { soundDue, zoomGain } from "./audiotiming";
 import { airHalfPx, drawAirframe, smoothHeading } from "./aircraft";
 import { drawDepot, drawModel, drawSquad, drawSupport, drawWrecks, hasModel, hasSquad, MODEL_ZOOM, noteUnits, SQUAD_ZOOM } from "./models";
 import { clockSpan, START_CHOICES, randomStart, needsTimePick, formatClock } from "./people";
-import { personHtml, personAt, followable, followEndLine, endStatsLines } from "./personui";
+import { personHtml, personAt, followable, followEndLine, endStatsLines, leftBehindLine } from "./personui";
 import { TIPS, shouldTip, type TipId } from "./tips";
 import { mountCodex, stripCodexLinks } from "./codexui";
 import { seenFor, slotPrevVersion } from "./codex";
 import { DIAGRAMS } from "./codexDiagrams";
 import { runOps, shotsAllowed, type ShotOp } from "./shotmode";
 import { Playlist } from "./playlist";
+import { ask, tell, dialogs, dialogOpen, mountDialog } from "./dialog";
 
 installErrorHooks();
 initSprites();
@@ -105,6 +107,8 @@ const snd = new Sound();
 const playlist = new Playlist(); // 0.64: battle music rotation
 addEventListener("pointerdown", () => snd.unlock());
 addEventListener("keydown", () => snd.unlock());
+// 0.65: an in-game dialog takes the keys (Esc, Enter) before the game does
+addEventListener("keydown", e => { if (dialogOpen() && dialogs.key(e.key)) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 document.addEventListener("click", e => { if ((e.target as HTMLElement).closest("button")) snd.click(); }); // map + agents on the graphics card; 2D canvas on top for the rest
 
 let save = Save.load();
@@ -305,7 +309,7 @@ function importPlanInner(p: Plan) {
   const placed: Unit[] = []; // 0.50: plan index -> unit (a placeholder where it didn't fit), for the groups
   for (const [k, x, y, m, ord, sb] of p.units) {
     const err = sim.place(k, x, y);
-    if (err && sim.buildingTaken(k, x, y)) doubled++; // 0.49: one Garrison / Sniper team per building
+    if (err === FORT_CLOSE) doubled++; // 0.65: forts FORT_SPACING apart (0.49 plans could stack squads closer)
     if (err) { placed.push(GONE); continue; } // didn't fit: its orders go with it
     const u = sim.units[sim.units.length - 1];
     placed.push(u);
@@ -317,7 +321,7 @@ function importPlanInner(p: Plan) {
   for (const k of ABILITY_KINDS) for (let n = p.abilities?.[k] ?? 0; n > 0; n--) sim.buyAbility(k);
   for (const b of p.c4 ?? []) if (sim.bridges[b] && sim.remaining() >= C.C4_COST) sim.c4.add(b);
   for (const i of p.demo ?? []) sim.toggleDemo(i % sim.w, (i / sim.w) | 0); // 0.38
-  if (doubled) say(`${doubled === 1 ? "A Troops squad or Sniper team shared a building" : `${doubled} Troops squads or Sniper teams shared buildings`} in this plan; one per building now, the extra ${doubled === 1 ? "one was" : "ones were"} left out.`, 6000);
+  if (doubled) say(`${doubled === 1 ? "A Troops squad or Sniper team sat" : `${doubled} Troops squads or Sniper teams sat`} closer than 16 m to another fort in this plan; ${doubled === 1 ? "it was" : "they were"} left out.`, 6000);
 }
 function newSim(keepPlan: boolean, newSeed = false) {
   closeOutBattle(); // 0.57: a battle left before it ended is recorded as abandoned
@@ -609,7 +613,7 @@ function playCity(c: C.CityDef | null, seedOverride?: number) {
     const done = () => { if (btn) btn.disabled = false; };
     const want = { daily: dailyDate, custom: customMap };
     loadRealArea(c.realArea).then(() => { done(); if (tok === loadSeq) { dailyDate = want.daily; customMap = want.custom; playCityNow(c, seedOverride); } },
-      err => { done(); if (tok === loadSeq) alert((err as Error).message); });
+      err => { done(); if (tok === loadSeq) void tell("Couldn't load that city", esc((err as Error).message)); });
     return;
   }
   playCityNow(c, seedOverride);
@@ -730,6 +734,13 @@ function resume() {
   codexBack = null;
   refreshUi();
 }
+
+// 0.65: in-game dialogs pause the battle while open (not on difficulties that never pause)
+let dlgSpeed: number | null = null;
+mountDialog($("dialog"), {
+  open() { if (mode === "game" && sim.phase === "battle" && !speedLocked()) { dlgSpeed = speed; speed = 0; refreshUi(); } },
+  close() { if (dlgSpeed !== null && mode === "game" && sim.phase === "battle" && speed === 0) { speed = dlgSpeed; refreshUi(); } dlgSpeed = null; },
+});
 
 let xpGiven = 0; // XP already credited for this battle (round end, then the rest at the final end)
 let lastNews = ""; // new unlocks / achievements from the latest result, for the end card
@@ -1068,7 +1079,7 @@ function click(cx: number, cy: number) {
     }
     case "garrison": case "sniper": case "turret": case "mortar": case "howitzer": case "apc": case "gunboat": case "battleship": case "himars": case "tank": case "apache": case "reaper": {
       const placedTip = () => { tip("targeting"); if (tool === "apc" || tool === "tank" || tool === "gunboat") tip("mobile"); }; // 0.41
-      if (!planning && (tool === "garrison" || tool === "sniper")) { const e = sim.placeTroopsAt(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name} deploying at the zone (${C.UNITS[tool].deploy} s)${sim.map.tile[sim.idx(x, y)] === BUILDING ? ", then off to fortify that roof" : ""}.`, 2500); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } // 0.50 review I6
+      if (!planning && (tool === "garrison" || tool === "sniper")) { const e = sim.placeTroopsAt(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name}: Black Hawk inbound (${C.UNITS[tool].deploy} s)${sim.map.tile[sim.idx(x, y)] === BUILDING ? ", fortifying that roof" : ""}.`, 2500); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } // 0.50 review I6 (0.65: by Black Hawk to the spot)
       if (!planning) { const e = sim.place(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name} deploying (${C.UNITS[tool].deploy} s).`, 2000); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } const e = sim.place(tool, x, y); if (e) say(e); else placedTip(); break; }
     case "evac": case "budget": case "repair": case "radio": case "supply": case "command": case "police": case "militia": {
       const e = sim.placeSupport(tool, x, y);
@@ -1789,6 +1800,19 @@ function draw(now: number) {
     ctx.beginPath(); ctx.arc(cam.x + f.x * s, cam.y + f.y * s, f.r * s, 0, 7); ctx.fill();
     label(`FALLOUT ${Math.ceil(left)}s`, cam.x + f.x * s - 30, cam.y + f.y * s);
   }
+  // 0.65: Troops and Snipers on their way by Black Hawk: where they'll stand (and dig in), the flight path, the time left
+  for (const u of sim.units) {
+    if (!u.inbound || !u.deployT || u.deployT <= 0) continue;
+    const col = C.RING_COLOR[u.kind] ?? "#e2e8f0", tx = cam.x + (u.x + 0.5) * s, ty = cam.y + (u.y + 0.5) * s;
+    ctx.strokeStyle = col; ctx.globalAlpha = 0.75; ctx.lineWidth = 2; ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(cam.x + u.inbound[0] * s, cam.y + u.inbound[1] * s); ctx.lineTo(tx, ty); ctx.stroke(); ctx.setLineDash([]);
+    ctx.globalAlpha = 0.6 + 0.4 * Math.sin(now / 200);
+    ctx.beginPath(); ctx.arc(tx, ty, Math.max(6, 2.5 * s), 0, 7); ctx.stroke();
+    const fb = u.fort === "up" ? sim.fortBoxOf(u) : null;
+    if (fb) { ctx.setLineDash([3, 3]); ctx.strokeRect(cam.x + fb[0] * s, cam.y + fb[1] * s, fb[2] * s, fb[2] * s); ctx.setLineDash([]); }
+    ctx.globalAlpha = 1;
+    label(`${C.UNITS[u.kind].name.toUpperCase()} ${Math.ceil(u.deployT)} s`, tx + Math.max(8, 3 * s), ty);
+  }
   // Strike orders: the selected unit, and where every mobile unit is holding.
   if (tool === "order") for (const u of sim.units) {
     if (!C.UNITS[u.kind].mobile || !u.post) continue;
@@ -1924,7 +1948,7 @@ function draw(now: number) {
   function unitHoverLabel(u: import("./sim").Unit, spec: C.UnitSpec, px: number, py: number, r: number) {
     {
       const ammo = u.ammo === Infinity ? "unlimited" : u.ammo < 1 && !(u.reserve && u.reserve > 0) ? "NO AMMO" : `${Math.floor(u.ammo)}${u.reserve !== undefined ? ` (+${Math.floor(u.reserve)} reserve)` : ""}`;
-      const AI: Record<string, string> = { hunt: "hunting", hold: "holding", flee: "backing off", home: "going to reload", reload: "reloading", leave: "heading home", supply: u.waitingSupply ? "waiting for supply at the wall" : "going to the wall for supply" };
+      const AI: Record<string, string> = { hunt: "hunting", hold: "holding", flee: "backing off", home: "going to reload", reload: "reloading", leave: "heading home", supply: u.needsAmmo ? "needs ammo: buy ammo for this zone" : u.waitingSupply ? "waiting for supply at the wall" : "going to the wall for supply" }; // 0.65
       const apc = u.ai && sim.phase === "battle" ? ` · ${AI[u.ai]}${u.hp !== undefined && u.hp !== Infinity ? ` · ${Math.max(0, Math.round(100 * u.hp / spec.mobile!.hp))}% armor` : ""}` : "";
       const dep = u.extractT !== undefined ? ` · pulling out ${Math.max(0, u.extractT).toFixed(0)} s` : u.deployT && u.deployT > 0 ? ` · deploying ${u.deployT.toFixed(0)} s` : "";
       const buffs: string[] = [];
@@ -2160,7 +2184,7 @@ function moveOrder(cx: number, cy: number) {
   const x = Math.floor(cx), y = Math.floor(cy), roof = x >= 0 && y >= 0 && x < sim.w && y < sim.h && sim.map.tile[sim.idx(x, y)] === BUILDING;
   const troop = (u: import("./sim").Unit) => u.kind === "garrison" || u.kind === "sniper";
   let rest = us;
-  if (roof) { // 0.50: fortify that building (one squad of a kind per building: the rest get "per building")
+  if (roof) { // 0.50: fortify that building (0.65: forts FORT_SPACING apart: a squad too close is refused)
     let why: string | null = null, ok = 0;
     for (const u of us.filter(troop)) { const err = sim.issue(u, { k: "fortify", x, y }, false); if (err) why = err; else ok++; }
     rest = us.filter(u => !troop(u));
@@ -2200,13 +2224,19 @@ function renderSelection() {
       const name = (C.UNITS as Record<string, C.UnitSpec | undefined>)[it.kind]?.name ?? (C.SUPPORTS as Record<string, { name: string } | undefined>)[it.kind]?.name ?? it.kind, img = SPRITE_URL[it.kind as SpriteKey];
       return `<button class="sel-tile${it.dry ? " dry" : ""}" data-idx="${it.index}" title="${name}${it.dry ? " (no ammo)" : ""}: click to select only this, Shift-click to drop it">${img ? `<img src="${img}" alt="">` : name.slice(0, 3)}${bar(it.health)}</button>`;
     }).join("") + `</div>`;
-  } else if (selPerson < 0 && mode === "game" && squadsNow().length) { // 0.52: the roster: every squad and what it is doing
-    const qs = squadsNow(), n: Record<string, number> = {};
-    html = `<div class="sel-head">Squads <span class="hk">Tab</span></div>` + qs.map(u => {
-      n[u.kind] = (n[u.kind] ?? 0) + 1;
-      const st = stateOf(u), live = u.soldiers!.filter(so => so.alive).length;
-      return `<button class="sel-row roster" data-ru="${sim.units.indexOf(u)}" title="Click: select. Double-click: jump there."><span><i class="ring" style="border-color:${C.RING_COLOR[u.kind] ?? "#e2e8f0"}"></i>${C.UNITS[u.kind].name} ${n[u.kind]} <small class="st-${st.replace(/ /g, "-")}">${st}</small></span><span class="hk">${live}/${u.soldiers!.length}</span></button>`;
-    }).join("");
+  } else if (selPerson < 0 && mode === "game" && squadsNow().length) { // 0.52: the roster. 0.65: folded by kind, trouble on top
+    const qs = squadsNow(), n = new Map<import("./sim").Unit, number>(), cnt: Record<string, number> = {};
+    for (const u of qs) n.set(u, (cnt[u.kind] = (cnt[u.kind] ?? 0) + 1));
+    const r = rosterGroups(qs, stateOf, sim.time);
+    for (const k of [...openKinds]) if (!r.groups.some(g => g.kind === k)) openKinds.delete(k);
+    const row = (u: import("./sim").Unit, note?: string) => {
+      const st = note ?? stateOf(u), live = u.soldiers!.filter(so => so.alive).length;
+      return `<button class="sel-row roster${note ? " trouble" : ""}" data-ru="${sim.units.indexOf(u)}" title="Click: select. Double-click: jump there."><span><i class="ring" style="border-color:${C.RING_COLOR[u.kind] ?? "#e2e8f0"}"></i>${C.UNITS[u.kind].name} ${n.get(u)} <small class="st-${st.replace(/ /g, "-")}">${st}</small></span><span class="hk">${live}/${u.soldiers!.length}</span></button>`;
+    };
+    html = `<div class="sel-head">Squads <span class="hk">Tab</span></div>`
+      + r.trouble.map(t => row(t.u, TROUBLE_WORDS[t.why])).join("")
+      + r.groups.map(g => `<button class="sel-row rgroup${openKinds.has(g.kind) ? " open" : ""}" data-rk="${g.kind}" title="Click: show or hide these squads"><span><i class="ring" style="border-color:${C.RING_COLOR[g.kind] ?? "#e2e8f0"}"></i>${esc(rosterLine(g))}</span><span class="hk">${openKinds.has(g.kind) ? "-" : "+"}</span></button>`
+        + (openKinds.has(g.kind) ? g.squads.map(u => row(u)).join("") : "")).join("");
   } else html = `<div class="sel-empty">${selPerson >= 0 ? "" : "Nothing selected"}</div>`;
   if (box.innerHTML !== html) box.innerHTML = html;
 }
@@ -2286,6 +2316,8 @@ function nearestSoldier(u: import("./sim").Unit, x: number, y: number) {
   return best;
 }
 /** 0.52: your squads (people units) still on the map, and each one's state for the roster and Tab. */
+/** 0.65: roster kinds the player has unfolded. */
+const openKinds = new Set<string>();
 function squadsNow() { return sim.units.filter(u => u.soldiers && u.extractT === undefined && u.soldiers.some(so => so.alive)); }
 function stateOf(u: import("./sim").Unit) {
   // shotT -1 = never fired
@@ -2698,6 +2730,7 @@ function drawTransports(now: number, s: number) {
   }
 }
 
+let shownUnit: import("./sim").Unit | undefined; // 0.65: the unit the card being built is about (kept cards stay live)
 let lastInfoHtml = "", infoFloat = false, lastInfoKey = ""; // 0.52.1: infoFloat/lastInfoKey: the growing hover card
 /** 0.51: where the info panel looks for the selection: the first selected unit or building. */
 function selProbe(): { at: [number, number]; ent?: import("./sim").Unit } | null {
@@ -2725,19 +2758,26 @@ function setInfoPanel(html: string | null, accent = "#7cfc9a") {
   }
   box.hidden = false;
   box.style.borderLeftColor = accent;
+  if (!keptMode && infoFloat) kept = { sim, html, accent, ent: shownUnit }; // 0.65: what the kept card goes back to
   const key = html + (infoFloat ? "|f" : "");
   if (html !== lastInfoHtml) { box.innerHTML = stripCodexLinks(html); lastInfoHtml = html; } // the hover panel takes no clicks
   if (key !== lastInfoKey) { lastInfoKey = key; layoutInfoCard(); }
 }
 /** 0.52.1: a hovered card too long for the info cell grows upward over the map (fixed, anchored to the cell's bottom,
  *  same width) so all of it reads without scrolling; it drops back into the cell when the hover ends (design ruling). */
+let cardWasFloat = false;
 function layoutInfoCard() {
   const box = $("infocard"), cell = $("hud-info");
-  box.classList.remove("float"); box.style.left = box.style.width = box.style.bottom = "";
+  box.classList.remove("float", "slide"); box.style.left = box.style.width = box.style.bottom = "";
+  const was = cardWasFloat; cardWasFloat = false;
   if (!infoFloat || box.hidden || box.scrollHeight <= cell.clientHeight - 4) return;
-  const r = cell.getBoundingClientRect();
+  cardWasFloat = true;
+  if (!was) box.classList.add("slide"); // 0.65: slides up when it starts growing over the map (not on every live update)
+  const r = cell.getBoundingClientRect(), w = Math.max(r.width, 360); // 0.65: never narrower than its two stat columns need
   box.classList.add("float");
-  box.style.left = `${r.left}px`; box.style.width = `${r.width}px`; box.style.bottom = `${innerHeight - r.bottom}px`;
+  // 0.65: it sits on the map just above the bottom panel, so it never covers the squads list or the build menus
+  const top = $("hud").getBoundingClientRect().top;
+  box.style.left = `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`; box.style.width = `${w}px`; box.style.bottom = `${innerHeight - top + 4}px`;
 }
 addEventListener("resize", () => { lastInfoKey = ""; });
 
@@ -2864,21 +2904,41 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
 }
 
 /** Populate the Tactical Hover Info Panel (#infocard) from either a hovered sidebar button or a hovered map entity. */
+// 0.65: the info card stays on the last thing shown (hovered or selected) until something new is pointed at or
+// selected; clearing the selection clears it. Pointing at its box slides a tall kept card up over the map.
+let kept: { sim: Sim; html: string; accent: string; ent?: import("./sim").Unit } | null = null, keptMode = false, prevSelN = 0;
+function overInfoBox(): boolean {
+  if (!mouse) return false;
+  const inR = (r: DOMRect) => mouse![0] >= r.left && mouse![0] <= r.right && mouse![1] >= r.top && mouse![1] <= r.bottom;
+  const box = $("infocard");
+  return inR($("hud-info").getBoundingClientRect()) || (box.classList.contains("float") && inR(box.getBoundingClientRect()));
+}
+function keptOrIdle() {
+  if (!kept || kept.sim !== sim || keptMode) { idleInfo(); return; }
+  keptMode = true;
+  try {
+    if (kept.ent && sim.units.includes(kept.ent)) updateInfoPanel([kept.ent.x + 0.5, kept.ent.y + 0.5], kept.ent); // a unit: live numbers
+    else { infoFloat = overInfoBox(); setInfoPanel(kept.html, kept.accent); }
+  } finally { keptMode = false; }
+}
 function updateInfoPanel(probe?: [number, number], prefer?: import("./sim").Unit) {
   if (mode !== "game" || stack.length > 0) { setInfoPanel(null); return; }
   if (selPerson >= 0 && !probe) { setInfoPanel(null); return; } // 0.51: the person window has the info panel
+  if (!keptMode) shownUnit = undefined;
+  if (!probe && !keptMode) { if (prevSelN > 0 && sel.length === 0) kept = null; prevSelN = sel.length; } // 0.65: a cleared selection clears the kept card
   // 0.51: the info panel (B) shows a hovered build item, else what's under the cursor, else the selection, else round status
   const navInfo = !probe && hoverNavTool ? toolInfoHtml(hoverNavTool) : null;
   const src = probe ? "selection" : infoSource(navInfo ? hoverNavTool : null, !!hover, sel.length > 0);
-  infoFloat = !probe && (src === "hover-item" || src === "hover-entity"); // 0.52.1: hover cards may grow over the map
+  infoFloat = keptMode ? overInfoBox() : cardFloats(src); // 0.52.1: hover cards may grow over the map (0.65: the selection's too, which comes through a probe; a kept card when its box is pointed at)
   if (src === "hover-item") { setInfoPanel(navInfo!.html, navInfo!.accent); return; }
-  if (src === "idle") { idleInfo(); return; }
+  if (src === "idle") { keptOrIdle(); return; }
   const sp = !probe && src === "selection" ? selProbe() : null;
   const pt = probe ?? (src === "hover-entity" ? hover! : sp?.at);
-  if (!pt) { idleInfo(); return; }
+  if (!pt) { keptOrIdle(); return; }
   prefer ??= sp?.ent ?? (src === "hover-entity" && hoverSquad ? hoverSquad : undefined); // 0.51 review: the selected unit itself (0.52.1: or the hovered squad), not whatever stands nearest that point
   const [hx, hy] = pt;
   const u = prefer ?? sim.units.find(u => Math.abs(u.x + 0.5 - hx) < 1.6 && Math.abs(u.y + 0.5 - hy) < 1.6);
+  shownUnit = u; // 0.65: a kept unit card re-reads its unit
   if (u) {
     const spec = C.UNITS[u.kind], info = C.UNIT_INFO[u.kind];
     const effRate = spec.rate * (u.rateMul ?? 1);
@@ -2886,7 +2946,7 @@ function updateInfoPanel(probe?: [number, number], prefer?: import("./sim").Unit
     const status = u.extractT !== undefined ? `EXTRACTING (${Math.max(0, u.extractT).toFixed(1)}s)`
       : u.deployT && u.deployT > 0 ? `DEPLOYING (${u.deployT.toFixed(1)}s)`
       : u.fort === "climb" ? `FORTIFYING (${Math.max(0, u.fortT ?? 0).toFixed(1)}s)` : u.fort === "descend" ? `COMING DOWN (${Math.max(0, u.fortT ?? 0).toFixed(1)}s)` : u.fort === "up" ? "FORTIFIED" // 0.50
-      : u.waitingSupply ? "WAITING FOR SUPPLY" : u.ai === "supply" ? "GOING FOR SUPPLY" : u.ammo < 1 && !(u.reserve && u.reserve > 0) ? "NO AMMO" : u.ai ? u.ai.toUpperCase() : "ACTIVE"; // 0.60
+      : u.needsAmmo ? "NEEDS AMMO: BUY ROUNDS" : u.waitingSupply ? "WAITING FOR SUPPLY" : u.ai === "supply" ? "GOING FOR SUPPLY" : u.ammo < 1 && !(u.reserve && u.reserve > 0) ? "NO AMMO" : u.ai ? u.ai.toUpperCase() : "ACTIVE"; // 0.60
     const ammoCap = spec.ammo;
     const ammoPct = u.ammo === Infinity ? 100 : Math.min(100, Math.round((u.ammo / ammoCap) * 100));
     const ammoText = u.ammo === Infinity ? "Unlimited" : `${Math.floor(u.ammo).toLocaleString()} / ${ammoCap.toLocaleString()} (${ammoPct}%)${u.reserve !== undefined ? ` · reserve ${Math.floor(u.reserve).toLocaleString()}` : ""}`;
@@ -3059,7 +3119,7 @@ function updateInfoPanel(probe?: [number, number], prefer?: import("./sim").Unit
   }
 
   if (!probe) { const s2 = selProbe(); if (s2) { updateInfoPanel(s2.at, s2.ent); return; } } // nothing under the cursor: back to the selection
-  idleInfo();
+  keptOrIdle(); // 0.65: else the last card shown
 }
 
 // ---------- Sound events: read what changed in the sim since last frame ----------
@@ -3162,6 +3222,7 @@ let frameTick = 0;
 function frame(now: number) {
   const real = Math.min(0.1, (now - last) / 1000); last = now;
   if (++frameTick % 30 === 0) renderGroupbar(); // 0.50: counts and health (about twice a second)
+  if (mode === "game" && frameTick % 15 === 0 && !SHOTS && sim.offerEnd()) void endRoundNow("Everyone in your zones is out"); // 0.65: the zones are empty: ask
   // keyboard panning
   const pan = 600 * real * devicePixelRatio;
   const ord = orderable().length > 0, held = (k: string) => keys.has(k) && cameraKeysActive(k, ord); // 0.45: A/S/D are commands while units are selected
@@ -3270,8 +3331,16 @@ function renderBuild() {
   const grid = catTools[buildCat].map(t => buildTile(t)).join("");
   if ($("btabs").innerHTML !== tabs) $("btabs").innerHTML = tabs;
   if ($("bgrid").innerHTML !== grid) $("bgrid").innerHTML = grid;
+  sizeBuildTiles();
   if (tipEl) updateTip();
 }
+/** 0.65: one line of build pictures: the size that fits the longest menu in the column (same size on every tab). */
+function sizeBuildTiles() {
+  const g = $("bgrid"), n = Math.max(...Object.values(catTools).map(l => l.length));
+  const px = `${buildTileSize(g.clientWidth, n)}px`;
+  if (g.style.getPropertyValue("--bt") !== px) g.style.setProperty("--bt", px);
+}
+if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => sizeBuildTiles()).observe($("bgrid"));
 /** 0.55: the build menu waiting for its letter (null: none). Its tab lights up and its letters turn gold. */
 var armedMenu: MenuId | null = null; // var: newSim/pause can run before this line
 var menuKept = false; // 0.63 review I3: the open menu was kept with Shift (map clicks don't close it)
@@ -3544,6 +3613,7 @@ $("hud-sel").addEventListener("click", e => { // 0.51: the selection panel
   const live = sel.filter(x => !("orbit" in x));
   if (row && live[0] && "unit" in live[0]) { const so = live[0].unit.soldiers?.[Number(row.dataset.so)]; selSoldier = so && so.alive ? so : null; renderActions(); }
   else if (tile) { const it = live[Number(tile.dataset.idx)]; if (!it) return; sel = keys.has("shift") || e.shiftKey ? sel.filter(x => x !== it) : [it]; renderActions(); }
+  else if (t.closest("[data-rk]")) { const k = t.closest<HTMLElement>("[data-rk]")!.dataset.rk!; if (openKinds.has(k)) openKinds.delete(k); else openKinds.add(k); renderSelection(); } // 0.65: fold / unfold a kind
   else { const r = t.closest<HTMLButtonElement>("[data-ru]"), u = r ? sim.units[Number(r.dataset.ru)] : undefined; if (u) { sel = [{ unit: u }]; selZone = -1; selSoldier = null; renderActions(); } } // 0.52: roster
 });
 $("hud-sel").addEventListener("dblclick", e => { // 0.52: roster double-click jumps there
@@ -3605,7 +3675,7 @@ async function loadLiveOsm() {
     dailyDate = null; customMap = res;
     playCity(null, s);
   } catch (err) {
-    alert((err as Error).message || "Could not load OpenStreetMap data.");
+    void tell("Couldn't load the map", esc((err as Error).message || "Could not load OpenStreetMap data."));
   } finally {
     btn.disabled = false; btn.textContent = "Load OSM Map";
   }
@@ -3614,20 +3684,37 @@ $("osm-load").addEventListener("click", loadLiveOsm);
 $("osm-query").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); loadLiveOsm(); } });
 $("resume").addEventListener("click", resume);
 $("p-restart").addEventListener("click", () => { resume(); newSim(true); });
-$("p-reset").addEventListener("click", () => { // fresh map: same city, nothing placed, full budget
-  if (!confirm("Restart this city with an empty map? Your zone, walls and units will be removed.")) return;
+$("p-reset").addEventListener("click", async () => { // fresh map: same city, nothing placed, full budget
+  if (!(await ask({ title: "Restart this city?", html: "Start over with an empty map. Your zone, walls and units will be removed.", ok: "Restart", cancel: "Cancel", danger: true }))) return;
   resume(); newSim(false);
 });
 // 0.30.1: End round (stats bar button, rebuilt every HUD refresh, so delegated)
-const endRoundNow = () => {
-  if (sim.phase !== "battle" || sim.roundDone) return;
+/** 0.65: the End round dialog's body: where you stand, then who you'd leave behind. */
+function endRoundHtml(): string {
+  const m = sim.endRoundSummary(), n = (v: number) => v.toLocaleString(), mm = Math.floor(m.timeS / 60), ss = Math.floor(m.timeS % 60);
+  const places = placesFor(sim);
+  return `<h3>Where you stand</h3><div class="dlg-grid">`
+    + `<span>Flown out</span><b>${n(m.flown)}</b><span>In your zones (count as saved)</span><b>${n(m.inZone)}</b>`
+    + `<span>Score if you end now</span><b>${Math.round(m.score)}${m.medal ? ` (${esc(m.medal)})` : ""}</b><span>Battle time</span><b>${mm}:${String(ss).padStart(2, "0")}</b></div>`
+    + `<h3>Who you'd leave behind</h3><div class="dlg-grid"><span>Still alive outside</span><b>${n(m.outside)}</b>`
+    + (m.refusing ? `<span>Refused to leave home</span><b>${n(m.refusing)}</b>` : "")
+    + `<span>Families split by the wall</span><b>${n(m.splitFamilies)}</b></div>`
+    + (m.named.length ? `<ul>${m.named.map(k => `<li>${esc(leftBehindLine(sim, k, places))}</li>`).join("")}</ul>` : "");
+}
+let endAskOpen = false;
+const endRoundNow = async (title = "End the round?") => {
+  if (sim.phase !== "battle" || sim.roundDone || endAskOpen) return;
   const c = sim.counts();
-  if (!confirm(`End the round now? ${c.safe.toLocaleString()} people in the zone count as saved; ${c.civ.toLocaleString()} still outside are left behind.`)) return;
+  endAskOpen = true;
+  const yes = await ask({ title, html: endRoundHtml(), ok: "End round", cancel: "Keep fighting", defaultCancel: true });
+  endAskOpen = false;
+  if (!yes) return;
+  if (sim.phase !== "battle" || sim.roundDone) return; // it ended by itself while the question was up
   const e = sim.endRoundNow(); if (e) { say(e); return; }
   log("info", "end-round", { t: +sim.time.toFixed(1), safe: c.safe, left: c.civ, evacuated: sim.evacuated });
 };
-$("stats").addEventListener("click", ev => { if ((ev.target as HTMLElement).closest("[data-act=endround]")) endRoundNow(); });
-$("p-endround").addEventListener("click", () => { resume(); endRoundNow(); });
+$("stats").addEventListener("click", ev => { if ((ev.target as HTMLElement).closest("[data-act=endround]")) void endRoundNow(); });
+$("p-endround").addEventListener("click", () => { resume(); void endRoundNow(); });
 $("p-withdraw").addEventListener("click", () => {
   if (sim.phase !== "battle") { resume(); return; }
   log("info", "withdraw", { t: +sim.time.toFixed(1), evacuated: sim.evacuated });
@@ -3668,9 +3755,9 @@ $("mod-load").addEventListener("click", () => $<HTMLInputElement>("mod-file").cl
 $("mod-file").addEventListener("change", async e => {
   const f = (e.target as HTMLInputElement).files?.[0]; if (!f) return;
   const text = await f.text();
-  try { JSON.parse(text); } catch { alert("That file is not valid JSON."); return; }
+  try { JSON.parse(text); } catch { void tell("Not a mod file", "That file is not valid JSON."); return; }
   const list = browserMods().filter(m => m.file !== f.name); list.push({ file: f.name, text });
-  try { localStorage.setItem(BROWSER_MODS, JSON.stringify(list)); } catch { alert("This browser blocks storage, so the mod can't be kept."); return; }
+  try { localStorage.setItem(BROWSER_MODS, JSON.stringify(list)); } catch { void tell("Mod not kept", "This browser blocks storage, so the mod can't be kept."); return; }
   log("info", "mod-added", { file: f.name }); location.reload();
 });
 $("mod-clear").addEventListener("click", () => { try { localStorage.removeItem(BROWSER_MODS); } catch { /* blocked */ } location.reload(); });
@@ -3682,9 +3769,9 @@ $("save-file").addEventListener("change", async e => {
   try {
     const d = JSON.parse(await f.text());
     if (!d || typeof d !== "object" || !d.settings || !d.best) throw new Error("not a Horde save");
-    if (!confirm("Replace your progress with this save file?")) return;
+    if (!(await ask({ title: "Replace your progress?", html: "Your medals, plans and settings will be replaced by the ones in this save file.", ok: "Replace", cancel: "Cancel", danger: true }))) return;
     Save.store(Save.clean({ ...Save.load(), ...d, settings: { ...save.settings, ...(typeof d.settings === "object" ? d.settings : {}) } })); location.reload();
-  } catch (err) { alert(`Could not import: ${(err as Error).message}`); }
+  } catch (err) { void tell("Couldn't import", esc(`Could not import: ${(err as Error).message}`)); }
 });
 if (modReports.length) log("info", "mods", { mods: modReports.map(r => ({ file: r.file, changes: r.changes, problems: r.problems.length })) });
 if (Save.desktop) { $("quit").hidden = false; $("quit").addEventListener("click", quitDesktop); }
@@ -3778,8 +3865,8 @@ function drawDev(now: number) {
       `\nscore weights saved ${C.SCORE_W_SAVED} speed ${C.SCORE_W_SPEED} city ${C.SCORE_W_CITY} kills ${C.SCORE_W_KILLS}\npar ${C.EVAC_PAR_S}s  min saved ${C.MEDAL_MIN_SAVED_PCT}%  pad x${C.EVAC_COST_MUL}\nstall ${C.ROUND_STRAGGLERS_PCT}% / ${C.ROUND_STALL_S}s  mayhem $${C.MAYHEM_DAMAGE_PER_POINT.toLocaleString()}/pt  ${C.MAYHEM_XP_PER_KILL} XP/kill${sim.roundDone ? `\nround done at ${sim.roundAt!.toFixed(0)}s` : ""}`;
   }
 }
-$("reset").addEventListener("click", () => {
-  if (!confirm("Erase all medals and saved plans? Settings are kept.")) return;
+$("reset").addEventListener("click", async () => {
+  if (!(await ask({ title: "Erase your progress?", html: "All medals and saved plans will be erased. Settings are kept.", ok: "Erase", cancel: "Cancel", danger: true }))) return;
   const keep = save.settings; save = Save.reset(); save.settings = keep; Save.store(save); renderCities();
 });
 document.querySelector("#s-title .ver")!.textContent = `v${C.VERSION}`;
@@ -4001,6 +4088,7 @@ if (SHOTS) {
       }
       case "engineer": { const all = sim.supply.flatMap(z => z.crew.filter(e => e.alive)); const e = all.find(x => x.carry) ?? all.find(x => x.job) ?? all[0]; if (!e) throw new Error("no engineer"); cam.scale = op.scale; centerOn(e.x, e.y); following = false; break; }
       case "store": { const st = sim.supply[0]?.store; if (!st) throw new Error("no zone"); cam.scale = op.scale; centerOn(st[0] + 0.5, st[1] + 0.5); following = false; break; }
+      case "endask": { void endRoundNow(); break; } // 0.65
       case "endround": { const e = sim.endRoundNow(); if (e) throw new Error(`endround: ${e}`); if (sim.roundResult && !roundShown) { roundShown = true; speed = 0; showEnd(sim.roundResult, true); } break; } // 0.57: as hud() would
       case "report": erTab = op.tab as Tab; renderReport(); break;
       case "stats": startAttract(); stTab = op.tab as StatsTab; go("record"); break; // 0.58: as a player gets there (Menu, then Statistics)

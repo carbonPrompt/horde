@@ -12,7 +12,8 @@ every release, and Settings can install updates automatically. Your save is back
   at rush hour.
 - **Plan.** Draw a safe zone around city blocks, set gates and walls, place units on rooftops and streets, and build
   Evac Points (rooftop helipads) inside the zone. Each extra pad costs twice the last, and from Medium up every extra
-  unit or building of a kind costs a bit more than the one before.
+  unit or building of a kind costs a bit more than the one before. A lift lands and waits until it is full; each
+  person heads for the pad that gets them out soonest, so the crowd spreads over your pads.
 - **Pick a difficulty.** Easy, Medium, Hard or Insane. Harder means more outbreak sites, bigger and more frequent
   hordes, less money, and on Hard and Insane no pause once the battle starts. Every city keeps its own medals for each
   difficulty, plus how many people you saved per $1M.
@@ -22,11 +23,13 @@ every release, and Settings can install updates automatically. Your save is back
 - **Hordes.** Then hordes walk in from outside the city on real land routes (highways, rail, bridges; swimmers use
   the river). They come almost on a rhythm, but not quite, and grow bigger and more frequent as time passes and the
   city empties.
-- **Squads.** Troops are four riflemen flown in anywhere by UH-60 Black Hawk, Sniper teams a sniper and a spotter,
+- **Squads.** Troops are four riflemen flown in anywhere by UH-60 Black Hawk (a ring, the flight path and a countdown
+  mark the spot until they land), Sniper teams a sniper and a spotter,
   Paratroopers five elite soldiers with an M320 grenadier, dropped anywhere in 3 s. Every soldier is a dot with a
   colored ring that fires on its own. Right-click a roof and Troops climb up and dig in behind a sandbag fort, out of
   reach of the infected; right-click a street and they come down and fight as a fire team. Lost soldiers can be
-  replaced mid-battle.
+  replaced mid-battle. A city block holds as many forts as fit, 16 m apart. Tanks, APCs and squads in the field head
+  home for ammo at 30%, and the battleship's close-in guns keep a kill ring around the hull.
 - **Command.** A classic RTS bottom panel: minimap, info card, selection, three build menus (Units, Actions,
   Support) and the selected units' orders, every button a picture with its key (hover for name, key and price). Two
   key layouts: **Grid (RTS)**, the default, where Q W E R T / A S D F G / Z X C V B match the 5x3 command card's places
@@ -39,6 +42,8 @@ every release, and Settings can install updates automatically. Your save is back
   range on the way and never get dragged off chasing), Shift to queue. The cursor label tells you what's under it and
   what things cost. The AC-130 flies in from the map edge, picks its 25 mm, 40 mm or 105 mm gun by target, and can be
   sent to a new spot or home.
+- **End round.** Any time after the outbreak, End round shows where you stand and who you'd leave behind (people
+  still outside, families split by the wall) before you decide; the game also asks once your zones have been flown out.
 - **People.** Every dot is a person with a family and a story: some go home first to gather their kids, some carry
   guns, a few refuse to leave until a unit talks them out.
 - **Round end.** The round ends when everyone left alive is out. You get a score out of 100 (people saved, speed,

@@ -3,6 +3,7 @@
 import * as C from "./config";
 import * as Save from "./save";
 import type { SaveData } from "./save";
+import { ask, tell } from "./dialog"; // 0.65
 
 type Ver = { version: string; notes: string; date: string; size: number };
 const cmp = (a: string, b: string) => { const x = a.split(".").map(Number), y = b.split(".").map(Number); for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] - y[i]; return 0; };
@@ -19,10 +20,11 @@ export function initUpdater(o: { save: () => SaveData; go: (id: string) => void;
   const s0 = o.save(), wroteIt = s0.gameVersion;
   const offer = wroteIt && Save.activeSlot() ? d!.restoreOffer?.(wroteIt) : null; // 0.56.1: no slot or no version = nothing came down
   s0.gameVersion = C.VERSION; Save.store(s0);
-  if (offer && confirm(`Your save was last written by an older version${wroteIt ? ` (${wroteIt})` : ""}. Restore your progress from ${offer.version} (backed up ${offer.stamp.slice(0, 4)}-${offer.stamp.slice(4, 6)}-${offer.stamp.slice(6, 8)})? Your current save is kept as a backup too.`)) {
+  if (offer) void ask({ title: "Restore your progress?", html: `Your save was last written by an older version${wroteIt ? ` (${wroteIt})` : ""}. Restore your progress from ${offer.version} (backed up ${offer.stamp.slice(0, 4)}-${offer.stamp.slice(4, 6)}-${offer.stamp.slice(6, 8)})? Your current save is kept as a backup too.`, ok: "Restore", cancel: "Keep this save" }).then(yes => { // 0.65: in-game dialog
+    if (!yes) return;
     if (d!.restoreBackup!(offer.name)) { o.log("save-restored", { from: offer.name }); location.reload(); return; }
-    alert("Couldn't restore that backup. Your current save is unchanged.");
-  }
+    void tell("Couldn't restore", "Couldn't restore that backup. Your current save is unchanged.");
+  });
 
   async function refresh(force = false) {
     if (!force && Date.now() - fetchedAt < 60_000 && versions.length) return render();
@@ -60,8 +62,8 @@ export function initUpdater(o: { save: () => SaveData; go: (id: string) => void;
       const c = cmp(v.version, C.VERSION);
       b.textContent = c > 0 ? "Update" : c === 0 ? "Reinstall" : "Go back to this";
       b.disabled = busy;
-      b.addEventListener("click", () => {
-        if (c < 0 && !confirm(`Go back to ${v.version}? Older versions may not understand your newer progress. Your save is backed up first and you'll be offered it back when you update again.${cmp(v.version, "0.26.0") < 0 ? " This version has no Versions menu: to come back, get the newest installer from the releases page." : ""}`)) return;
+      b.addEventListener("click", async () => {
+        if (c < 0 && !(await ask({ title: `Go back to ${v.version}?`, html: `Older versions may not understand your newer progress. Your save is backed up first and you'll be offered it back when you update again.${cmp(v.version, "0.26.0") < 0 ? " This version has no Versions menu: to come back, get the newest installer from the releases page." : ""}`, ok: "Go back", cancel: "Cancel", danger: true }))) return;
         if (latest && cmp(v.version, latest.version) < 0) s.settings.updatePin = v.version; else delete s.settings.updatePin; // an older pick pauses auto-update
         Save.store(s);
         install(v.version);

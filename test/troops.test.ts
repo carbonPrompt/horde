@@ -34,13 +34,25 @@ test("Snipers can't go on a street outside a zone in planning; Troops can (0.53:
   expect(s.place("garrison", x, y)).toBeNull();
 });
 
-test("display name is Troops; one fortified squad per building", () => {
+test("display name is Troops; 0.65: a second fort right beside the first is refused", () => {
   expect(C.UNITS.garrison.name).toBe("Troops");
   const s = mk(), [x, y] = zoneRoof(s);
   expect(s.place("garrison", x, y)).toBeNull();
   let msg: string | null = null;
-  for (let i = 0; i < s.inZone.length && !msg; i++) if (s.map.tile[i] === BUILDING && s.buildingId[i] === s.buildingId[s.idx(x, y)] && (i % s.w !== x || ((i / s.w) | 0) !== y)) msg = s.canPlace("garrison", i % s.w, (i / s.w) | 0);
-  expect(msg).toBe("One Troops squad per building.");
+  for (let i = 0; i < s.inZone.length && !msg; i++) if (s.map.tile[i] === BUILDING && s.buildingId[i] === s.buildingId[s.idx(x, y)] && Math.max(Math.abs(i % s.w - x), Math.abs(((i / s.w) | 0) - y)) >= 3) msg = s.canPlace("garrison", i % s.w, (i / s.w) | 0);
+  expect(msg).toBe("Too close to another squad's fort (16 m apart).");
+});
+
+test("0.65: a fort far from the others on another building places fine", () => {
+  const s = mk(), [x, y] = zoneRoof(s);
+  expect(s.place("garrison", x, y)).toBeNull();
+  for (let i = 0; i < s.inZone.length; i++) {
+    if (s.inZone[i] !== 1 || s.map.tile[i] !== BUILDING) continue;
+    const cx = i % s.w, cy = (i / s.w) | 0;
+    if (Math.max(Math.abs(cx - x), Math.abs(cy - y)) < C.FORT_SPACING + 4) continue;
+    if (s.canPlace("garrison", cx, cy) === null) { expect(s.place("garrison", cx, cy)).toBeNull(); return; }
+  }
+  throw new Error("nowhere");
 });
 
 test("RF5: a 0.49 plan's Garrisons on roofs come back fortified", () => {
@@ -184,7 +196,7 @@ test("RF2: fortifying a building that gets taken drops the order", () => {
   const up = [a, b].filter(u => u.fort === "up"), down = [a, b].filter(u => u.fort === undefined);
   expect(up.length).toBe(1); expect(down.length).toBe(1);
   expect(down[0].orders?.length ?? 0).toBe(0);
-  expect(s.orderLog.some(l => l.includes("per building"))).toBe(true);
+  expect(s.orderLog.some(l => l.includes("Too close to another squad's fort"))).toBe(true); // 0.65
 }, 120000);
 
 test("dismount: DISMOUNT_S on the roof, then a ground squad beside the building", () => {
@@ -295,14 +307,14 @@ test("I5: a ground squad gets no roof bonus (not from rail/highway codes, not fr
   expect(u.range).toBe(C.UNITS.sniper.range);
 });
 
-test("I6: mid-battle, the Troops tool on a roof deploys from the nearest zone and sends them to fortify it", () => {
+test("I6 (0.65): mid-battle, the Troops tool on a zone roof flies them onto it by Black Hawk", () => {
   const s = mk(); battle(s);
   const [rx, ry] = zoneRoof(s);
   expect(s.placeTroopsAt("garrison", rx, ry)).toBeNull();
   const u = s.units[s.units.length - 1];
-  expect(u.fort).toBeUndefined();
-  expect(s.map.tile[s.idx(u.x, u.y)]).not.toBe(BUILDING);
-  expect(u.orders?.[0]?.k).toBe("fortify");
+  expect([u.x, u.y]).toEqual([rx, ry]);
+  expect(u.fort).toBe("up");
+  expect(u.inbound).toBeDefined();
 });
 
 test("M3: in planning, fortify and dismount happen at once", () => {
@@ -336,3 +348,112 @@ test("0.52: climbing soldiers walk to the foot of the building, never into it", 
   expect(u.fort).toBe("climb");
   u.soldiers.forEach((so: any, k: number) => expect(Math.hypot(so.x - 192.5, so.y - 126.5)).toBeLessThan(d0[k]));
 }, 120_000);
+
+// ---- 0.65: battle Troops by Black Hawk, straight to the clicked spot ----
+import { encode as snapEncode, decode as snapDecode } from "../src/snapshot";
+/** An outside roof, FORT_SPACING clear of other forts, and an outside street far from the zone. */
+function outsideRoof(s: Sim): [number, number] {
+  for (let i = 0; i < s.inZone.length; i += 3) if (s.inZone[i] === 0 && s.map.tile[i] === BUILDING && s.canPlace("garrison", i % s.w, (i / s.w) | 0) === null) return [i % s.w, (i / s.w) | 0];
+  throw new Error("no roof");
+}
+function farStreet(s: Sim): [number, number] {
+  const cx = s.w / 2, cy = s.h / 4; let best: [number, number] = [-1, -1], bd = -1;
+  for (let i = 0; i < s.inZone.length; i += 5) {
+    if (s.inZone[i] !== 0 || s.map.tile[i] === BUILDING || s.map.tile[i] === WATER || s.canPlace("garrison", i % s.w, (i / s.w) | 0) !== null) continue;
+    const x = i % s.w, y = (i / s.w) | 0, d = Math.hypot(x - cx, y - cy);
+    if (d > bd && d < 90) { bd = d; best = [x, y]; }
+  }
+  return best;
+}
+
+test("0.65: battle Troops on an outside street fly straight there", () => {
+  const s = mk(); battle(s);
+  const [x, y] = farStreet(s);
+  const tr0 = s.transports.length;
+  expect(s.placeTroopsAt("garrison", x, y)).toBeNull();
+  const u = s.units[s.units.length - 1];
+  expect(u.kind).toBe("garrison");
+  expect([u.x, u.y]).toEqual([x, y]);
+  expect(u.deployT).toBe(C.UNITS.garrison.deploy);
+  expect(u.inbound).toBeDefined();
+  const tr = s.transports.slice(tr0).find(t => t.kind === "helo_uh60")!;
+  expect(tr).toBeDefined();
+  expect([tr.tx, tr.ty]).toEqual([x + 0.5, y + 0.5]);
+  expect([tr.sx, tr.sy]).toEqual(u.inbound!);
+  for (let t = 0; t < C.UNITS.garrison.deploy + 1; t += C.DT) s.step();
+  expect(u.deployT).toBe(0);
+  expect(u.ai).toBe("hold");
+  expect(s.inZone[s.idx(Math.floor(u.x), Math.floor(u.y))]).toBe(0);
+  expect(Math.hypot(u.x - x, u.y - y)).toBeLessThan(2);
+}, 60000);
+
+test("0.65: battle Troops on a roof are inserted fortified", () => {
+  const s = mk(); battle(s);
+  const [x, y] = outsideRoof(s);
+  expect(s.placeTroopsAt("garrison", x, y)).toBeNull();
+  const u = s.units[s.units.length - 1];
+  for (let t = 0; t < C.UNITS.garrison.deploy + 1; t += C.DT) s.step();
+  expect(u.fort).toBe("up");
+  expect(s.fortBoxOf(u)).not.toBeNull();
+}, 60000);
+
+test("0.65: Snipers by Black Hawk keep their placing rule", () => {
+  const s = mk(); battle(s);
+  const [x, y] = farStreet(s);
+  expect(s.placeTroopsAt("sniper", x, y)).toBe("Snipers go on a roof, or a street inside a safe zone.");
+  const [rx, ry] = outsideRoof(s);
+  expect(s.placeTroopsAt("sniper", rx, ry)).toBeNull();
+  expect(s.units[s.units.length - 1].inbound).toBeDefined();
+}, 60000);
+
+test("0.65: bad Black Hawk clicks cost nothing", () => {
+  const s = mk(); battle(s);
+  let wx = -1, wy = -1;
+  for (let i = 0; i < s.map.tile.length; i++) if (s.map.tile[i] === WATER) { wx = i % s.w; wy = (i / s.w) | 0; break; }
+  const [rx, ry] = outsideRoof(s);
+  expect(s.placeTroopsAt("garrison", rx, ry)).toBeNull();
+  const money = s.remaining(), tr = s.transports.length, n = s.units.length;
+  expect(s.placeTroopsAt("garrison", wx, wy)).not.toBeNull();
+  expect(s.placeTroopsAt("garrison", -5, 3)).not.toBeNull();
+  expect(s.placeTroopsAt("garrison", rx + 1, ry)).not.toBeNull(); // too close to the fort flying in
+  expect([s.remaining(), s.transports.length, s.units.length]).toEqual([money, tr, n]);
+  const poor = new Sim(42, { budget: 400_000_000 }); expect(poor.setZone(zone(poor))).toBeNull(); battle(poor);
+  const spot = farStreet(poor);
+  (poor as any).budget = poor.spent() - poor.earned + 1000; // broke
+  const tr2 = poor.transports.length;
+  expect(poor.placeTroopsAt("garrison", ...spot)).toBe("Not enough budget.");
+  expect(poor.transports.length).toBe(tr2);
+}, 60000);
+
+test("0.65: a swarmed spot still gets its squad", () => {
+  const s = mk(); s.dev.bites = false; s.dev.waves = false; s.startBattle();
+  const [x, y] = farStreet(s);
+  for (let i = 0; i < 40; i++) s.spawnInfected(x + 0.5 + (i % 5) * 0.3, y + 0.5 + ((i / 5) | 0) * 0.3, C.INF_HP);
+  expect(s.placeTroopsAt("garrison", x, y)).toBeNull();
+  const u = s.units[s.units.length - 1];
+  for (let t = 0; t < C.UNITS.garrison.deploy + 3; t += C.DT) s.step();
+  expect(s.units.includes(u)).toBe(true);
+  expect(u.deployT).toBe(0);
+  expect(u.kills).toBeGreaterThan(0);
+}, 60000);
+
+test("0.65: snapshot keeps an inbound squad", () => {
+  const s = mk(); battle(s);
+  const [x, y] = farStreet(s);
+  expect(s.placeTroopsAt("garrison", x, y)).toBeNull();
+  for (let t = 0; t < 5; t += C.DT) s.step();
+  const t2 = snapDecode(snapEncode({ sim: s as any }, new Set([s]))).sim as any; Object.setPrototypeOf(t2, Sim.prototype);
+  const u = s.units[s.units.length - 1], u2 = t2.units[t2.units.length - 1];
+  expect(u2.deployT).toBeCloseTo(u.deployT!, 5);
+  expect(u2.inbound).toEqual(u.inbound);
+}, 60000);
+
+test("0.65: a ground squad with infected at its soldiers is marked under attack (hitT)", () => {
+  const s = mk(); const u = groundTroops(s); battle(s, true);
+  u.deployT = 0;
+  const so = u.soldiers!.find(x => x.alive)!;
+  for (let i = 0; i < 3; i++) s.spawnInfected(so.x + 0.3, so.y, 1e9);
+  for (let t = 0; t < 1; t += C.DT) s.step();
+  expect(u.hitT).toBeDefined();
+  expect(s.time - u.hitT!).toBeLessThan(1.1);
+}, 60000);
