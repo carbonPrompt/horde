@@ -16,10 +16,10 @@
   "h": 178
  },
  "battle-money-bar": {
-  "version": "0.61.0",
+  "version": "0.66.0",
   "rev": 1,
   "recipeHash": "982c0dff80f3",
-  "bytes": 9454,
+  "bytes": 9547,
   "w": 700,
   "h": 76
  },
@@ -128,34 +128,42 @@
   "h": 58
  },
  "controls-hud": {
-  "version": "0.65.0",
+  "version": "0.66.0",
   "rev": 6,
   "recipeHash": "fd2bfb928d5b",
-  "bytes": 64020,
+  "bytes": 59673,
   "w": 1366,
   "h": 406
  },
+ "end-report-heatmap": {
+  "version": "0.66.0",
+  "rev": 1,
+  "recipeHash": "c9c44c1d255c",
+  "bytes": 74358,
+  "w": 1520,
+  "h": 800
+ },
  "end-report-overview": {
-  "version": "0.65.0",
+  "version": "0.66.0",
   "rev": 1,
   "recipeHash": "10ef0fdf0bdf",
-  "bytes": 62830,
+  "bytes": 63769,
   "w": 1520,
   "h": 800
  },
  "end-report-town": {
-  "version": "0.61.0",
+  "version": "0.66.0",
   "rev": 1,
   "recipeHash": "eb493156db60",
-  "bytes": 106302,
+  "bytes": 108739,
   "w": 1520,
   "h": 800
  },
  "end-round-dialog": {
-  "version": "0.65.0",
+  "version": "0.66.0",
   "rev": 1,
   "recipeHash": "27e33e14abeb",
-  "bytes": 73665,
+  "bytes": 75607,
   "w": 960,
   "h": 540
  },
@@ -176,10 +184,10 @@
   "h": 178
  },
  "grid-card-units": {
-  "version": "0.63.1",
+  "version": "0.66.0",
   "rev": 1,
   "recipeHash": "d5a24c2d1717",
-  "bytes": 42890,
+  "bytes": 42481,
   "w": 1366,
   "h": 178
  },
@@ -216,10 +224,10 @@
   "h": 262
  },
  "howto-11-menu": {
-  "version": "0.65.0",
+  "version": "0.66.0",
   "rev": 2,
   "recipeHash": "44880c3f1292",
-  "bytes": 11038,
+  "bytes": 14568,
   "w": 505,
   "h": 178
  },
@@ -232,10 +240,10 @@
   "h": 262
  },
  "howto-12-pause": {
-  "version": "0.65.0",
+  "version": "0.66.0",
   "rev": 1,
   "recipeHash": "836bece728ec",
-  "bytes": 114828,
+  "bytes": 119825,
   "w": 960,
   "h": 540
  },

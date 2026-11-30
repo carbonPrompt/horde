@@ -120,3 +120,19 @@ export function gridSlots<T>(items: { item: T; key: string | null }[]): (T | nul
   for (const item of rest) { const i = out.indexOf(null); if (i < 0) break; out[i] = item; }
   return out;
 }
+
+/** 0.66: a build tile's or quick slot's look: locked (faded, XP price) wins, then used up (gray, USED band), then off. */
+export function tileState(o: { locked: boolean; off: boolean; used: boolean }): "locked" | "used" | "off" | "" {
+  return o.locked ? "locked" : o.used ? "used" : o.off ? "off" : "";
+}
+
+/** 0.66: the height of an info card that rises out of its cell: its content, at least the cell, at most maxH. */
+export function cardRise(contentH: number, cellH: number, maxH: number): number {
+  return Math.min(Math.max(contentH, cellH), maxH);
+}
+
+/** A strike tile's price line: the charges ready, else how many more can be bought this battle (just the price when
+ *  the caps are off, after Keep fighting: never a negative count). */
+export function strikeLabel(price: string, charges: number, max: number, bought: number, noLimits: boolean): string {
+  return charges ? `${price} ×${charges}` : noLimits ? price : `${price} (${Math.max(0, max - bought)})`;
+}

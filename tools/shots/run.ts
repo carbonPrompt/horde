@@ -31,6 +31,7 @@ const frames2 = "new Promise(r => requestAnimationFrame(() => requestAnimationFr
 
 async function capture(cdp: Cdp, r: Recipe, file: string) {
   const clip = r.crop ? { x: r.crop[0], y: r.crop[1], width: r.crop[2], height: r.crop[3], scale: 1 } : undefined;
+  await cdp.eval(`document.getAnimations().forEach(a => { if (a.effect?.getTiming().iterations !== Infinity) a.finish(); }); ${frames2}`); // 0.66: a still shows the end of a slide (the info card)
   const res = await cdp.send("Page.captureScreenshot", { format: "png", ...(clip ? { clip } : {}) });
   writeFileSync(file, Buffer.from(res.data, "base64"));
 }

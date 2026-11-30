@@ -83,6 +83,7 @@ export const RECIPES: Recipe[] = [
   { ...FH, id: "howto-11-nofire", kind: "shot", camera: { x: 191, y: 112, scale: 4 }, crop: MAP, setup: [...BASE, "ability airstrike", "battle", "advance 20", "tool airstrike", "hover 191,124"] },
   // 0.57: the after-action report (a bigger window: the report is a full-screen page)
   { ...FH, id: "end-report-overview", kind: "shot", size: [1600, 900], crop: [40, 20, 1520, 800], camera: { x: 191, y: 106, scale: 3 }, setup: [...BASE, "battle", "advance 240", "endround", "report overview", "cursor off"] },
+  { ...FH, id: "end-report-heatmap", kind: "shot", size: [1600, 900], crop: [40, 20, 1520, 800], camera: { x: 191, y: 106, scale: 3 }, setup: [...BASE, "battle", "advance 240", "endround", "report heatmap", "cursor off"] }, // 0.66
   { ...FH, id: "end-report-town", kind: "shot", size: [1600, 900], crop: [40, 20, 1520, 800], camera: { x: 191, y: 106, scale: 3 }, setup: [...BASE, "battle", "advance 240", "endround", "report town", "cursor off"] },
   // 0.58: Statistics after two Fairhaven battles (kept in memory in shot mode)
   // 0.60: supply

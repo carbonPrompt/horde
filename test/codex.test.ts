@@ -52,7 +52,7 @@ test("stat rows follow config", () => {
   expect(rows).toContainEqual(["Cost", "$800,000"]);
   const old = C.UNITS.sniper.cost;
   try { C.UNITS.sniper.cost = 1; expect(statRows("unit-sniper")).toContainEqual(["Cost", "$1"]); } finally { C.UNITS.sniper.cost = old; }
-  expect(statRows("ability-moab")).toContainEqual(["Per battle", "1"]);
+  expect(statRows("ability-moab")).toContainEqual(["Per battle", "2"]); // 0.66: doubled
   expect(statRows("support-radio")).toContainEqual(["Radius", `${65 * C.CELL_M} m`]);
   expect(statRows("nope")).toEqual([]);
 });

@@ -574,7 +574,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.65.0";
+export const VERSION = "0.66.0";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -708,17 +708,17 @@ export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
     hint: "Click near your units or walls. A C-130J drops 4 GPS-guided supply crates 3.5 s later: refills 100% ammo, heals mobile units, repairs walls within 70 m, and leaves an active field depot for 45 s." },
   barrage: { name: "Artillery Barrage", cost: 900_000, max: 8, delay: 6, color: "#f48fb1",
     hint: "Click a spot. An off-map howitzer battery fires a 16-shell fire mission over 5 s into a 56 m circle, 6 s after the call. Craters streets, collapses buildings. Hurts civilians too." },
-  moab: { name: "MOAB", cost: 2_500_000, max: 1, delay: 8, color: "#ffcc80",
+  moab: { name: "MOAB", cost: 2_500_000, max: 2, delay: 8, color: "#ffcc80",
     hint: "Click a spot. An MC-130 drops a GBU-43 MOAB 8 s later: a 56 m blast that kills everything in it, civilians included, flattens buildings and batters walls." },
   a10: { name: "A-10 Strafing Run", cost: 400_000, max: 6, delay: 3, color: "#90a4ae",
     hint: "Click where the run starts, then where it ends. An A-10 Thunderbolt II rakes the line with its 30 mm GAU-8 cannon 3 s later: a narrow, deadly path that barely scratches buildings. Hurts civilians on the line." },
-  cluster: { name: "Cluster Bomb", cost: 1_100_000, max: 4, delay: 4, color: "#ffab91",
+  cluster: { name: "Cluster Bomb", cost: 1_100_000, max: 8, delay: 4, color: "#ffab91",
     hint: "Click a spot. A strike jet releases a CBU-97 that scatters 50 bomblets over a 64 m circle 4 s later. Shreds crowds, light on buildings. Hurts civilians too." },
-  tomahawk: { name: "Tomahawk", cost: 2_000_000, max: 4, delay: 10, color: "#e0e0e0",
+  tomahawk: { name: "Tomahawk", cost: 2_000_000, max: 8, delay: 10, color: "#e0e0e0",
     hint: "Click a spot. A Tomahawk cruise missile from a destroyer offshore hits it 10 s later: a precise 14 m blast that destroys whatever is there, building included." },
   gunship: { name: "AC-130 Gunship", cost: 1_600_000, max: 3, delay: 5, color: "#ce93d8",
     hint: "Click a spot. An AC-130 flies in from the nearest edge and circles it 40 s at a time (it leaves to refuel and comes back, all battle) with a 25 mm Gatling, 40 mm Bofors and 105 mm howitzer, firing only at infected. Select it with Move/Aim: right-click sends it somewhere new, Delete sends it home (cancel before it arrives to get the charge back)." },
-  nuke: { name: "Tactical Nuke", cost: 28_000_000, max: 1, delay: 15, color: "#76ff03",
+  nuke: { name: "Tactical Nuke", cost: 28_000_000, max: 2, delay: 15, color: "#76ff03",
     hint: "LAST RESORT. Click a spot. 15 s later a tactical nuclear warhead erases everything within 160 m: infected, civilians (even inside a zone), walls and buildings. Fallout lingers 90 s and kills anything that stays in it. Costs 500 XP." },
 };
 export let BARRAGE_RADIUS = 14, BARRAGE_SHELLS = 16, BARRAGE_S = 5, BARRAGE_SPLASH = 4, BARRAGE_DMG = 700;

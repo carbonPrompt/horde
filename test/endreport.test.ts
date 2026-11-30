@@ -67,9 +67,12 @@ test("records broken show on the overview", () => {
   expect(h).toContain("1,234"); expect(h).toContain("900");
 });
 
-test("heatmap tab only when live", () => {
-  expect(tabHtml("heatmap", rec({}), { broken: [], live: false })).not.toContain("data-act=\"heatmap\"");
-  expect(tabHtml("heatmap", rec({}), { broken: [], live: true })).toContain("data-act=\"heatmap\"");
+test("0.66: the live heatmap tab holds the map view, a kind picker and a readout", () => {
+  const live = tabHtml("heatmap", rec({}), { broken: [], live: true, heatKinds: [["tank", "M1 Abrams"]] });
+  expect(live).toContain('<canvas class="hv-canvas"'); expect(live).toContain('<select class="hv-kind"');
+  expect(live).toContain('<option value="tank">M1 Abrams</option>'); expect(live).toContain('class="hv-read"');
+  expect(live).not.toContain('data-act="heatmap"');
+  expect(tabHtml("heatmap", rec({}), { broken: [], live: false })).toContain("shown only right after a battle");
 });
 
 test("units and strikes tables list each entry", () => {

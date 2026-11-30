@@ -41,6 +41,15 @@ try {
       console.log(`${w}x${h} build ${t}: ${r.n} tiles, ${r.rows} row(s), ${r.size} px${bad ? "  FAIL" : ""}`);
       if (bad) { fails.push(`${w}x${h} build ${t} ${JSON.stringify(r)}`); await shot(`fail-${w}-build-${t}`); }
     }
+    // 0.66: folder tabs on one line joined to the box of pictures; custom slots as big as the build pictures; nothing cut off
+    const ft = await cdp.eval(`(() => { const bs = [...document.querySelectorAll('#btabs button')], on = document.querySelector('#btabs button.on'), g = document.getElementById('bgrid'), hb = document.getElementById('hud-build');
+      const tile = g.querySelector('.btile'), slots = [...document.querySelectorAll('#quickbar .qslot')];
+      return { rows: new Set(bs.map(b => Math.round(b.getBoundingClientRect().top))).size, gap: on ? Math.round(Math.abs(on.getBoundingClientRect().bottom - g.getBoundingClientRect().top)) : 99,
+        tile: tile ? [tile.offsetWidth, tile.offsetHeight] : [0, 0], slots: slots.map(q => [q.offsetWidth, q.offsetHeight]), clip: hb.scrollHeight > hb.clientHeight + 1, sh: hb.scrollHeight, ch: hb.clientHeight }; })()`) as any;
+    const slotBad = ft.slots.some(([sw, sh]: [number, number]) => Math.abs(sw - ft.tile[0]) > 1 || Math.abs(sh - ft.tile[1]) > 1);
+    const ftBad = ft.rows !== 1 || ft.gap > 1 || slotBad || ft.clip;
+    console.log(`${w}x${h} tabs: ${ft.rows} row, tab-box gap ${ft.gap}, tile ${ft.tile}, slots ${ft.slots[0]}${ft.clip ? ` clipped ${ft.sh}>${ft.ch}` : ""}${ftBad ? "  FAIL" : ""}`);
+    if (ftBad) { fails.push(`${w}x${h} folder tabs/slots ${JSON.stringify(ft)}`); await shot(`fail-${w}-tabs`); }
     const hs = await cdp.eval(`(() => { const e = document.getElementById('hud'); return { sw: e.scrollWidth, cw: e.clientWidth }; })()`) as { sw: number; cw: number };
     if (hs.sw > hs.cw + 1) { fails.push(`${w}x${h} bottom panel scrolls sideways (${hs.sw} > ${hs.cw})`); await shot(`fail-${w}-panel`); }
     await shot(`panel-${w}x${h}`);
@@ -51,13 +60,13 @@ try {
         const [x, y] = await cdp.eval(`(() => { const u = horde.sim.units[${i}]; return [Math.floor(u.x), Math.floor(u.y)]; })()`) as [number, number]; // mobile units move
         // selected: then the pointer goes to an empty corner, so the card shown is the selection's, not a hover card
         await cdp.eval(`hordeShot.run(["select 2,2", "${how} ${x},${y}"${how === "select" ? ', "hover 2,2"' : ""}]); hordeShot.step(0.2);`);
-        const r = await cdp.eval(`(() => { const b = document.getElementById('infocard'); if (!b || b.hidden) return null; const rc = b.getBoundingClientRect();
+        const r = await cdp.eval(`(() => { const b = document.getElementById('infocard'); if (!b || b.hidden) return null; b.getAnimations().forEach(a => a.finish()); const rc = b.getBoundingClientRect();
           const cell = document.getElementById('hud-info'), cr = cell.getBoundingClientRect(), fl = b.classList.contains('float');
           const wide = [...b.querySelectorAll('*')].filter(e => e.clientWidth > 0 && e.scrollWidth > e.clientWidth + 1).map(e => (e.textContent || '').trim().slice(0, 30));
-          return { float: fl, wide, clip: wide.length > 0 || b.scrollHeight > b.clientHeight + 1 || (!fl && (rc.bottom > cr.bottom + 0.5 || cell.scrollHeight > cell.clientHeight + 1)), off: rc.top < 0 || rc.bottom > innerHeight + 0.5, h: Math.round(rc.height), cellH: Math.round(cr.height), cellSH: cell.scrollHeight }; })()`) as any;
+          return { float: fl, wide, clip: wide.length > 0 || b.scrollHeight > b.clientHeight + 1 || (!fl && (rc.bottom > cr.bottom + 0.5 || cell.scrollHeight > cell.clientHeight + 1)), off: rc.top < 0 || rc.bottom > innerHeight + 0.5, anchor: fl && (rc.width > cr.right - 4 ? Math.abs(rc.bottom - (document.getElementById('hud').getBoundingClientRect().top - 4)) > 2 : Math.abs(rc.bottom - cr.bottom) > 2 || rc.right > cr.right + 1), h: Math.round(rc.height), cellH: Math.round(cr.height), cellSH: cell.scrollHeight }; })()`) as any;
         if (!r) { fails.push(`${w}x${h} card ${how} ${kind}#${i}: no card shown`); continue; }
         if (process.env.FITDBG) console.log(w, how, kind, JSON.stringify(r));
-        const bad = r.clip || r.off;
+        const bad = r.clip || r.off || r.anchor; // 0.66: a rising card keeps its bottom on the info cell's bottom
         if (bad) { fails.push(`${w}x${h} card ${how} ${kind}#${i} ${JSON.stringify(r)}`); await shot(`fail-${w}-card-${how}-${kind}-${i}`); }
       }
     }
@@ -75,6 +84,8 @@ try {
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: c[0], y: c[1] });
       await cdp.eval(`hordeShot.step(0.2)`);
       const up = await cdp.eval(card);
+      const dur = await cdp.eval(`(() => { const a = document.getElementById('infocard').getAnimations()[0]; return a ? Number(a.effect.getTiming().duration) : 0; })()`) as number;
+      if (dur < 400) fails.push(`${w}x${h} sticky: the card should slide up slowly (animation ${dur} ms)`); // 0.66: like a file out of a folder
       if (!up || up.title !== t0 || !up.float) fails.push(`${w}x${h} sticky: pointing at the box should slide it up ${JSON.stringify(up)}`);
       await shot(`sticky-up-${w}x${h}`);
       await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 400, y: 300 });

@@ -156,3 +156,27 @@ test("0.65: build menu pictures fit one line: 48 px when there is room, shrinkin
   expect(buildTileSize(372, 8)).toBe(43);
   expect(buildTileSize(0, 0)).toBe(48);
 });
+
+test("0.66: tileState: locked wins, then used up, then off", () => {
+  const { tileState } = require("../src/hud");
+  expect(tileState({ locked: false, off: false, used: false })).toBe("");
+  expect(tileState({ locked: false, off: true, used: false })).toBe("off");
+  expect(tileState({ locked: false, off: false, used: true })).toBe("used");
+  expect(tileState({ locked: false, off: true, used: true })).toBe("used");
+  expect(tileState({ locked: true, off: true, used: true })).toBe("locked");
+});
+
+test("0.66: cardRise: the card is as tall as its content, never shorter than its cell, never past the max", () => {
+  const { cardRise } = require("../src/hud");
+  expect(cardRise(80, 150, 600)).toBe(150);
+  expect(cardRise(320, 150, 600)).toBe(320);
+  expect(cardRise(900, 150, 600)).toBe(600);
+});
+
+test("0.66 review: a strike's tile label never shows a negative stock (no caps after Keep fighting)", () => {
+  const { strikeLabel } = require("../src/hud");
+  expect(strikeLabel("$2.5M", 0, 2, 1, false)).toBe("$2.5M (1)");
+  expect(strikeLabel("$2.5M", 2, 2, 2, false)).toBe("$2.5M ×2");
+  expect(strikeLabel("$2.5M", 0, 2, 3, true)).toBe("$2.5M");
+  expect(strikeLabel("$2.5M", 1, 2, 3, true)).toBe("$2.5M ×1");
+});

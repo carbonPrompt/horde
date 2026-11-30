@@ -4,7 +4,7 @@ import { fetchLiveOsmCity } from "./osm";
 import { CIV, FORT_CLOSE, INF, SAFE_CIV, SHOT_CANNON, SHOT_ROCKET, SHOT_SHELL, SHOT_SNIPER, Sim } from "./sim";
 import type { Score, Entity, Orbit, Unit } from "./sim";
 import { groupsToPlan, groupsFromPlan, pruneGroups, assignGroup, groupUnits, groupSummary } from "./groups";
-import { commandCard, selectionGrid, infoSource, cardFloats, buildTileSize, buildTabs, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
+import { commandCard, selectionGrid, infoSource, cardFloats, buildTileSize, buildTabs, tileState, cardRise, strikeLabel, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
 import { rosterGroups, rosterLine, TROUBLE_WORDS } from "./roster";
 import { menuAfterMapClick, QUICK_SLOTS, keyLabel, keyFor, keyOf, actionFor, setBinds, cleanKeys, overrides, bindProblem, binds, withKeys, menuStep, menuOfTool, MENU_NAME, MENU_ITEMS, controlsRows, resetGroup, presetDefaults, setPreset, preset, presetSwitchResets, type Group, type Binds, type Ctx, type MenuId, type Preset } from "./keymap";
 import { orderIcon } from "./ordericons";
@@ -40,6 +40,7 @@ import { loadRealArea, realAreaMap, realAreaStreets } from "./realcity/load";
 import { buildPlaces, type Places } from "./places";
 import { SE_KEEP_FIGHTING, SE_EVENT_WON, SE_EVENT_LOST, type Col } from "./stats";
 import { headerHtml, tabHtml, tabsHtml, sampleAt, DEFAULT_COLS, COL_NAMES, type Tab } from "./endreport";
+import * as HV from "./heatview"; // 0.66 (a namespace: citymapui already has a fitView)
 import { aggregate, filterBattles, cityOptions, statsTabHtml, statsTabsHtml, type StatsTab, type StatsFilter, type HistorySort, type AchGroupSel, type AchView } from "./statspage";
 import type { History } from "./battlerecord";
 import { storyLine, clockMin } from "./people";
@@ -881,12 +882,69 @@ function renderReport() {
   const r = lastRecord; if (!r) return;
   $("er-head").innerHTML = headerHtml(r, { xpLine: "", news: lastNews });
   $("er-tabs").innerHTML = tabsHtml(erTab, true);
-  $("er-body").innerHTML = tabHtml(erTab, r, { broken: lastBroken, live: true, timelineCols: erCols });
+  const heatKinds = (Object.keys(sim.killByKind) as C.UnitKind[]).filter(k => C.UNITS[k]).map(k => [k, C.UNITS[k].name] as [string, string]);
+  $("er-body").innerHTML = tabHtml(erTab, r, { broken: lastBroken, live: true, timelineCols: erCols, heatKinds });
+  if (hv.battle !== sim.stats.battleId) { hv.battle = sim.stats.battleId; hv.view = HV.fitView(); hv.kind = ""; hv.at = null; } // a new battle: start fitted, all kills
+  if (erTab === "heatmap") { const sel = $("er-body").querySelector<HTMLSelectElement>(".hv-kind"); if (sel) sel.value = hv.kind; drawHeatView(); }
 }
+// 0.66: the report's kill heatmap: the city with the heat on it, dragged, zoomed and pointed at inside the report
+const hv: { battle?: string; view: HV.View; kind: string; img: HTMLCanvasElement; imgKey: string; drag: { x: number; y: number } | null; at: [number, number] | null } =
+  { view: HV.fitView(), kind: "", img: document.createElement("canvas"), imgKey: "", drag: null, at: null };
+const hvGrid = () => (hv.kind ? sim.killByKind[hv.kind as C.UnitKind] : sim.killGrid) ?? null;
+function hvCanvas() { return $("er-body").querySelector<HTMLCanvasElement>(".hv-canvas"); }
+function hvSize(c: HTMLCanvasElement) { const r = c.getBoundingClientRect(); return { cw: Math.max(1, r.width), ch: Math.max(1, r.height) }; }
+function drawHeatView() {
+  const c = hvCanvas(); if (!c) return;
+  const { cw, ch } = hvSize(c), dpr = devicePixelRatio;
+  if (c.width !== Math.round(cw * dpr) || c.height !== Math.round(ch * dpr)) { c.width = Math.round(cw * dpr); c.height = Math.round(ch * dpr); }
+  const g = c.getContext("2d")!, grid = hvGrid(), key = `${sim.stats.battleId}|${hv.kind}|${sim.kills}`;
+  if (grid && hv.imgKey !== key) {
+    hv.imgKey = key; hv.img.width = sim.w; hv.img.height = sim.h;
+    hv.img.getContext("2d")!.putImageData(new ImageData(HV.heatPixels(grid, sim.w, sim.h), sim.w, sim.h), 0, 0);
+  }
+  hv.view = HV.clampView(hv.view, sim.w, sim.h, cw, ch); // centered when the whole map fits
+  const s = HV.viewScale(hv.view.z, sim.w, sim.h, cw, ch);
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = "#07090d"; g.fillRect(0, 0, c.width, c.height);
+  g.setTransform(s * dpr, 0, 0, s * dpr, -hv.view.x * s * dpr, -hv.view.y * s * dpr);
+  g.imageSmoothingEnabled = false; g.drawImage(baseImg, 0, 0, sim.w, sim.h);
+  g.fillStyle = "rgba(5, 7, 11, 0.45)"; g.fillRect(0, 0, sim.w, sim.h); // the city dimmed, so the heat reads
+  g.imageSmoothingEnabled = true; if (grid) g.drawImage(hv.img, 0, 0, sim.w, sim.h);
+  const read = $("er-body").querySelector<HTMLElement>(".hv-read"); if (!read) return;
+  if (!hv.at || !grid) { read.hidden = true; return; }
+  const [px, py] = hv.at, mx = hv.view.x + px / s, my = hv.view.y + py / s;
+  g.strokeStyle = "rgba(255, 255, 255, 0.85)"; g.lineWidth = 1.5 / (s * dpr);
+  g.beginPath(); g.arc(mx, my, HV.HEAT_NEAR_CELLS, 0, Math.PI * 2); g.stroke();
+  const n = HV.killsNear(grid, sim.w, sim.h, mx, my, HV.HEAT_NEAR_CELLS);
+  const kinds = hv.kind ? [] : HV.kindsNear(sim.killByKind, sim.w, sim.h, mx, my, HV.HEAT_NEAR_CELLS).slice(0, 5);
+  read.innerHTML = n > 0 ? `<b>${n.toLocaleString()} kill${n === 1 ? "" : "s"}</b> within 20 m${kinds.map(([k, v]) => `<div>${esc(C.UNITS[k as C.UnitKind]?.name ?? k)} <b>${v.toLocaleString()}</b></div>`).join("")}` : "No kills here";
+  read.hidden = false;
+  read.style.left = `${Math.min(px + 16, cw - read.offsetWidth - 4)}px`; read.style.top = `${Math.min(py + 16, ch - read.offsetHeight - 4)}px`;
+}
+function hvPoint(ev: PointerEvent | WheelEvent | MouseEvent): [number, number] | null {
+  const c = hvCanvas(); if (!c || ev.target !== c) return null;
+  const r = c.getBoundingClientRect(); return [ev.clientX - r.left, ev.clientY - r.top];
+}
+$("er-body").addEventListener("pointerdown", ev => { const p = hvPoint(ev); if (!p) return; hv.drag = { x: ev.clientX, y: ev.clientY }; (ev.target as HTMLElement).setPointerCapture(ev.pointerId); });
+$("er-body").addEventListener("pointermove", ev => {
+  const c = hvCanvas(); if (!c) return;
+  if (hv.drag) { const { cw, ch } = hvSize(c); hv.view = HV.panBy(hv.view, ev.clientX - hv.drag.x, ev.clientY - hv.drag.y, sim.w, sim.h, cw, ch); hv.drag = { x: ev.clientX, y: ev.clientY }; }
+  const r = c.getBoundingClientRect(); hv.at = [ev.clientX - r.left, ev.clientY - r.top];
+  drawHeatView();
+});
+$("er-body").addEventListener("pointerup", () => { hv.drag = null; });
+$("er-body").addEventListener("pointerleave", () => { hv.at = null; hv.drag = null; drawHeatView(); });
+$("er-body").addEventListener("wheel", ev => {
+  const p = hvPoint(ev); if (!p) return; ev.preventDefault();
+  const { cw, ch } = hvSize(hvCanvas()!); hv.view = HV.zoomAt(hv.view, ev.deltaY < 0 ? 1.25 : 0.8, p[0], p[1], sim.w, sim.h, cw, ch); hv.at = p; drawHeatView();
+}, { passive: false });
+$("er-body").addEventListener("dblclick", ev => { if (hvPoint(ev)) { hv.view = HV.fitView(); drawHeatView(); } });
+$("er-body").addEventListener("change", ev => { const el = ev.target as HTMLSelectElement; if (el.classList.contains("hv-kind")) { hv.kind = el.value; drawHeatView(); } });
+addEventListener("resize", () => { if (erTab === "heatmap" && !$("end").hidden) drawHeatView(); });
+/** 0.66: Kill heatmap (button or H with the report open) opens the report's heatmap tab. */
+function openReportHeatmap() { erTab = "heatmap"; renderReport(); }
 $("end").addEventListener("click", ev => {
   const el = ev.target as HTMLElement;
   const tab = el.closest<HTMLElement>("[data-tab]"); if (tab) { erTab = tab.dataset.tab as Tab; renderReport(); return; }
-  if (el.closest("[data-act=heatmap]")) { $("end-heatmap").click(); return; }
   const st = el.closest<HTMLElement>(".er-story[data-k]");
   if (st && !st.querySelector(".er-log")) { // a story's people: each one's full log, in place
     const k = Number(st.dataset.k), lead = sim.famLead[k], a = lead >= 0 ? lead : k, b = lead >= 0 ? Math.min(sim.civN, lead + sim.famSize[lead]) : k + 1;
@@ -1335,6 +1393,7 @@ addEventListener("keydown", e => {
   if (act === "view.heights") showHeights = !showHeights;
   else if (act === "view.ranges") showRanges = !showRanges;
   else if (act === "inventory" || act === "tool.inventory") toggleInv(); // 0.60 (0.63: the Grid card's key too)
+  else if ((act === "view.heatmap" || act === "tool.heatmap") && !$("end").hidden) openReportHeatmap(); // 0.66: the report is open: its heatmap tab
   else if (act === "view.heatmap" || act === "tool.heatmap") { showHeatmap = !showHeatmap; if (endDismissed && !showHeatmap) endDismissed = false; refreshUi(); } // 0.57: heatmap off again brings the report back
   else if (k === "Enter" && tool === "zone" && draft.length) closeDraft();
   else if (act === "tool.zone") setTool("zone");
@@ -1406,7 +1465,7 @@ function refreshUi() {
     else if (t === "remove") b.disabled = sim.phase === "over";
     else if (t !== "pan" && t !== "gate") b.disabled = sim.phase === "over";
   });
-  for (const k of ABILITY_KINDS) $(`n-${k}`).textContent = `${C.money(sim.abilityCost(k))}${sim.charges[k] ? ` ×${sim.charges[k]}` : ` (${C.ABILITIES[k].max - sim.bought[k]})`}`;
+  for (const k of ABILITY_KINDS) $(`n-${k}`).textContent = strikeLabel(C.money(sim.abilityCost(k)), sim.charges[k], C.ABILITIES[k].max, sim.bought[k], sim.noLimits); // 0.66 review
   document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => {
     const t = b.dataset.tool!, lock = !isOpen(t);
     b.classList.toggle("locked", lock);
@@ -1551,39 +1610,7 @@ function drawHeatmap(now: number, s: number) {
     lastHeatUpdate = now; lastHeatKind = kind;
     const w = sim.w, h = sim.h;
     heatmapImg.width = w; heatmapImg.height = h;
-    const g = heatmapImg.getContext("2d")!, d = g.createImageData(w, h);
-    let maxV = 1;
-    // Compute 3x3 smoothed kill density so single-cell shots form clear tactical heat blobs
-    const blur = new Float32Array(w * h);
-    for (let y = 1; y < h - 1; y++) {
-      for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        const sum = grid[i] * 3 + grid[i - 1] + grid[i + 1] + grid[i - w] + grid[i + w] +
-          (grid[i - w - 1] + grid[i - w + 1] + grid[i + w - 1] + grid[i + w + 1]) * 0.5;
-        if (sum > 0) {
-          blur[i] = sum;
-          if (sum > maxV) maxV = sum;
-        }
-      }
-    }
-    const logMax = Math.log1p(maxV);
-    for (let i = 0; i < w * h; i++) {
-      if (blur[i] <= 0) continue;
-      const k = Math.min(1, Math.log1p(blur[i]) / logMax);
-      let r = 0, gg = 0, b = 0;
-      if (k < 0.45) {
-        const u = k / 0.45;
-        r = Math.round(140 + 115 * u); gg = Math.round(20 + 60 * u); b = Math.round(180 * (1 - u * 0.6));
-      } else if (k < 0.8) {
-        const u = (k - 0.45) / 0.35;
-        r = 255; gg = Math.round(80 + 140 * u); b = Math.round(70 * (1 - u));
-      } else {
-        const u = (k - 0.8) / 0.2;
-        r = 255; gg = Math.round(220 + 35 * u); b = Math.round(220 * u);
-      }
-      d.data.set([r, gg, b, Math.round(55 + 175 * k)], i * 4);
-    }
-    g.putImageData(d, 0, 0);
+    heatmapImg.getContext("2d")!.putImageData(new ImageData(HV.heatPixels(grid, w, h), w, h), 0, 0); // 0.66: shared with the report's view
   }
   ctx.drawImage(heatmapImg, cam.x, cam.y, sim.w * s, sim.h * s);
   const title = kind ? `Kill Heatmap: ${C.UNITS[kind].name}s` : `Kill Heatmap (${sim.kills.toLocaleString()} kills)`;
@@ -2763,21 +2790,31 @@ function setInfoPanel(html: string | null, accent = "#7cfc9a") {
   if (html !== lastInfoHtml) { box.innerHTML = stripCodexLinks(html); lastInfoHtml = html; } // the hover panel takes no clicks
   if (key !== lastInfoKey) { lastInfoKey = key; layoutInfoCard(); }
 }
-/** 0.52.1: a hovered card too long for the info cell grows upward over the map (fixed, anchored to the cell's bottom,
- *  same width) so all of it reads without scrolling; it drops back into the cell when the hover ends (design ruling). */
+/** 0.52.1: a hovered card too long for the info cell grows upward over the map so all of it reads without scrolling;
+ *  it drops back into the cell when the hover ends (design ruling). 0.66: its bottom stays on the cell's bottom and it
+ *  rises only as far as its content needs, sliding up slowly the first time, like a file drawn out of a folder. */
 let cardWasFloat = false;
+const CARD_SLIDE_MS = 520;
 function layoutInfoCard() {
   const box = $("infocard"), cell = $("hud-info");
-  box.classList.remove("float", "slide"); box.style.left = box.style.width = box.style.bottom = "";
+  box.classList.remove("float"); box.style.left = box.style.width = box.style.bottom = box.style.maxHeight = "";
   const was = cardWasFloat; cardWasFloat = false;
-  if (!infoFloat || box.hidden || box.scrollHeight <= cell.clientHeight - 4) return;
+  if (!infoFloat || box.hidden || box.scrollHeight <= cell.clientHeight - 4) { if (was) box.getAnimations().forEach(a => a.cancel()); return; }
   cardWasFloat = true;
-  if (!was) box.classList.add("slide"); // 0.65: slides up when it starts growing over the map (not on every live update)
-  const r = cell.getBoundingClientRect(), w = Math.max(r.width, 360); // 0.65: never narrower than its two stat columns need
+  const r = cell.getBoundingClientRect(), want = Math.max(r.width, 360); // 0.65: never narrower than its two stat columns need
   box.classList.add("float");
-  // 0.65: it sits on the map just above the bottom panel, so it never covers the squads list or the build menus
-  const top = $("hud").getBoundingClientRect().top;
-  box.style.left = `${Math.max(4, Math.min(r.left, innerWidth - w - 4))}px`; box.style.width = `${w}px`; box.style.bottom = `${innerHeight - top + 4}px`;
+  // 0.66: anchored on the cell. A card wider than its cell grows to the left, over the minimap, so it never covers the
+  // squads list (at 1366 px it may take 340 of its 360 px: fitcheck proves nothing clips); only when even that is too
+  // narrow (very small windows) it rises from the top of the bottom panel, as in 0.65.
+  const room = r.right - 4, wide = room < Math.min(want, 336), w = wide ? want : Math.min(want, room);
+  box.style.left = `${wide ? Math.max(4, Math.min(r.left, innerWidth - w - 4)) : Math.max(4, r.right - w)}px`; box.style.width = `${w}px`;
+  const floor = wide ? $("hud").getBoundingClientRect().top - 4 : r.bottom, base = wide ? 0 : r.height;
+  box.style.bottom = `${innerHeight - floor}px`; box.style.maxHeight = `${floor - 8}px`;
+  if (was) return;
+  // 0.66: the part above the cell starts hidden "in the folder" (pushed down and clipped at the cell's bottom) and slides out
+  const d = Math.max(0, cardRise(box.scrollHeight, base, floor - 8) - base);
+  if (d > 0) box.animate([{ transform: `translateY(${d}px)`, clipPath: `inset(0 0 ${d}px 0)` }, { transform: "translateY(0)", clipPath: "inset(0 0 0 0)" }],
+    { duration: CARD_SLIDE_MS, easing: "cubic-bezier(0.22, 0.7, 0.25, 1)" });
 }
 addEventListener("resize", () => { lastInfoKey = ""; });
 
@@ -2884,7 +2921,7 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       remove: ["Remove / Helicopter Extraction", "100% Refund", "Logistics · Redeployment", "In Planning, removes a unit or support building immediately for a full refund. In Battle, dispatches an extraction helicopter (1.5x deploy time; Troops 10 s) to pull the unit out and refund its cost.", "remove"],
       order: ["Unit Orders", "Free", "Command & Control", "Select mobile units with Move/Aim (click, Shift-click or drag a box). Right-click: move (straight there, shooting on the way). {key:order.amove}: attack-move. {key:order.patrol}: patrol. {key:order.escort}: escort a person and their family. {key:order.stop}: stop. {key:order.standby}: stand by (hold fire). Shift queues orders.", "order"],
       pan: ["Move/Aim: Select & Command", "Click / Drag", "Command & Control", "Right-drag to pan, wheel to zoom. Click a unit or building to select it, drag a box to select mobile units. Right-click sends selected units ({key:order.amove} attack-move, {key:order.patrol} patrol, {key:order.escort} escort, {key:order.stop} stop, {key:order.standby} stand by; Shift queues) or a selected AC-130. T cycles target priority (Nearest, Wall Biters, Infected Chasing Civilians); Delete removes it (full refund in Planning, extraction in Battle).", "pan"],
-      heatmap: ["Spatial Kill Heatmap [{key:view.heatmap}]", `${sim.kills.toLocaleString()} kills`, "Battlefield Intelligence", "Overlays a smoothed thermal density map of every infected kill. Hover a unit in the build panel during battle to isolate kills made by that unit class.", "heatmap"],
+      heatmap: ["Spatial Kill Heatmap [{key:view.heatmap}]", `${sim.kills.toLocaleString()} kills`, "Battlefield Intelligence", "Overlays a smoothed thermal density map of every infected kill. Hover a unit in the build panel during battle to isolate kills made by that unit class. After the battle, the report's Kill heatmap tab lets you drag, zoom and point at it.", "heatmap"],
       recall: ["Recall Units [{key:tool.recall}]", sim.recalled ? "Recalled" : "Instant", "Command & Control", "Every APC, tank, squad, paratrooper and aircraft falls back to the nearest safe zone and holds there. Boats and street emplacements stay put. Press again to send them all back to their posts; a strike order sends one unit out on its own.", "order"],
       closegates: ["Lock Down All Gates", "Instant", "Emergency Perimeter Seal", "Immediately converts every intact blue Gate across all Safe Zones into a reinforced white Wall (scaling current HP proportionally).", "gate"],
       clear: ["Clear Safe Zone", "Full Refund", "Planning Reset", "Removes your drawn Safe Zone polygon and refunds its cost so you can redraw your perimeter from scratch (available during Planning phase).", "remove"],
@@ -3317,11 +3354,19 @@ function buildTile(t: string, inCard = false) {
   const c = toolCard(t)!, img = c.querySelector("img")?.getAttribute("src") ?? "";
   const name = c.querySelector(".tc-name")?.textContent ?? toolName(t), sm = c.querySelector("small")?.textContent ?? "";
   const hk = keyLabel(keyFor(`build.${t}`)), m = menuOfTool(t), mk = m ? keyLabel(keyFor(`menu.${m}`)) : ""; // 0.55: menu key + letter
-  const cls = ["btile", c.classList.contains("locked") ? "locked" : "", c.disabled ? "off" : "", tool === t ? "on" : "", m && armedMenu === m ? "armed" : ""].join(" ");
+  const used = usedUp(t);
+  const cls = ["btile", tileState({ locked: c.classList.contains("locked"), off: c.disabled, used }), tool === t ? "on" : "", m && armedMenu === m ? "armed" : ""].join(" ");
   // 0.51.1: picture only; name, hotkey and price or charges show in the hover tooltip (full details in the info panel)
   const shown = inCard || preset() !== "grid" || !mk ? hk : hk ? `${mk}\u00b7${hk}` : ""; // 0.63: Grid: the middle tiles show the two-key combo (Z·T)
-  return `<button class="${cls}" data-ptool="${t}" data-tip="${esc(name)}" data-tipkey="${hk ? (mk && !inCard ? `${mk} then ${hk}` : hk) : ""}" data-tipsub="${esc(sm)}"><img src="${img}" alt="${esc(name)}" draggable="false">${shown ? `<span class="hk">${shown}</span>` : ""}</button>`;
+  return `<button class="${cls}" data-ptool="${t}" data-tip="${esc(name)}" data-tipkey="${hk ? (mk && !inCard ? `${mk} then ${hk}` : hk) : ""}" data-tipsub="${esc(used ? usedText(t) : sm)}"><img src="${img}" alt="${esc(name)}" draggable="false">${shown ? `<span class="hk">${shown}</span>` : ""}${used ? USED_MARK : ""}</button>`;
 }
+/** 0.66: used up this battle: at its per-battle cap with nothing left (the caps go after Keep fighting). */
+function usedUp(t: string) { return sim.phase !== "over" && sim.atCap(t); }
+function usedText(t: string) {
+  const n = t in C.ABILITIES ? C.ABILITIES[t as C.AbilityKind].max : t === "militia" ? C.MILITIA_MAX : t === "repair" ? C.REPAIR_MAX : 0;
+  return `Used up: ${n} per battle`;
+}
+const USED_MARK = `<span class="used-band">USED</span><span class="used-n">0</span>`;
 /** 0.51: the build panel: category tabs over the open category's tiles (always shown; replaces the pop-up picker). */
 function renderBuild() {
   const bt = buildTabs(catTools, buildCat); buildCat = bt.open;
@@ -3336,9 +3381,11 @@ function renderBuild() {
 }
 /** 0.65: one line of build pictures: the size that fits the longest menu in the column (same size on every tab). */
 function sizeBuildTiles() {
-  const g = $("bgrid"), n = Math.max(...Object.values(catTools).map(l => l.length));
-  const px = `${buildTileSize(g.clientWidth, n)}px`;
-  if (g.style.getPropertyValue("--bt") !== px) g.style.setProperty("--bt", px);
+  const g = $("bgrid"), n = Math.max(...Object.values(catTools).map(l => l.length)), hb = $("hud-build");
+  const cs = getComputedStyle(g), pad = (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0);
+  const px = `${buildTileSize(g.clientWidth - pad, n)}px`; // 0.66: inside the tab box's padding
+  if (hb.style.getPropertyValue("--bt") !== px) hb.style.setProperty("--bt", px); // 0.66: on the column, so the custom slots match
+  if (g.style.getPropertyValue("--bt")) g.style.removeProperty("--bt");
 }
 if (typeof ResizeObserver !== "undefined") new ResizeObserver(() => sizeBuildTiles()).observe($("bgrid"));
 /** 0.55: the build menu waiting for its letter (null: none). Its tab lights up and its letters turn gold. */
@@ -3484,14 +3531,16 @@ function renderQuickbar() {
   document.querySelectorAll<HTMLButtonElement>("#quickbar .qslot").forEach(b => {
     const i = Number(b.dataset.slot), t = quick[i], c = t ? toolCard(t) : null, key = keyLabel(keyFor(`quick.${i + 1}`));
     b.classList.toggle("full", !!c);
-    b.classList.toggle("locked", !!c && (c.classList.contains("locked") || c.disabled));
+    const st = c && t ? tileState({ locked: c.classList.contains("locked"), off: c.disabled, used: usedUp(t) }) : ""; // 0.66: used up looks unlike locked
+    b.classList.toggle("locked", st === "locked" || st === "off");
+    b.classList.toggle("used", st === "used");
     b.classList.toggle("on", !!t && tool === t);
     b.classList.toggle("rebind", rebindSlot === i);
-    const html = `${c ? `<img src="${c.querySelector("img")?.getAttribute("src") ?? ""}" alt="" draggable="false">` : ""}<span class="hk">${rebindSlot === i ? "?" : key}</span>`;
+    const html = `${c ? `<img src="${c.querySelector("img")?.getAttribute("src") ?? ""}" alt="" draggable="false">` : ""}<span class="hk">${rebindSlot === i ? "?" : key}</span>${st === "used" ? USED_MARK : ""}`;
     if (b.innerHTML !== html) b.innerHTML = html;
     b.dataset.tip = rebindSlot === i ? "Press a key for this slot" : t ? toolName(t) : `Quick bar slot ${i + 1}`;
     b.dataset.tipkey = key;
-    b.dataset.tipsub = c ? c.querySelector("small")?.textContent ?? "" : "";
+    b.dataset.tipsub = st === "used" ? usedText(t!) : c ? c.querySelector("small")?.textContent ?? "" : "";
     b.dataset.tipdesc = rebindSlot === i ? "Esc keeps the old key, Backspace clears it." : t ? "Click or press its key. Drag it off the bar to clear. Right-click: change its key." : "Drag a tile here from the build grid. Right-click: change its key.";
   });
   if (tipEl) updateTip();
@@ -3602,7 +3651,7 @@ $("startbtn").addEventListener("click", () => {
   if (sim.phase === "plan") startBattle(); else newSim(true);
 });
 $("heatmapbtn").addEventListener("click", () => { showHeatmap = !showHeatmap; refreshUi(); });
-$("end-heatmap").addEventListener("click", () => { showHeatmap = true; $("end").hidden = true; endDismissed = sim.phase === "over"; refreshUi(); say(withKeys("Showing kill heatmap. Press {key:view.heatmap} or Menu when done."), 5000); });
+$("end-heatmap").addEventListener("click", () => openReportHeatmap()); // 0.66: in the report, not on the map
 $("closegates").addEventListener("click", () => { const n = sim.closeAllGates(); buildZone(); log("info", "close-all-gates", { closed: n, t: +sim.time.toFixed(1), phase: sim.phase }); say(n ? (sim.phase === "battle" ? `Closing ${n} gate cells (${C.GATE_CLOSE_S}s).` : "All gates closed.") : "No open gates left."); });
 $("grouptabs").addEventListener("click", e => { // 0.50: click a slot = its key; twice quickly jumps there
   const b = (e.target as HTMLElement).closest<HTMLButtonElement>(".gslot"); if (!b) return;

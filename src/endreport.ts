@@ -11,7 +11,7 @@ import type { BattleRecord } from "./battlerecord";
 export type Tab = "overview" | "timeline" | "units" | "strikes" | "town" | "money" | "heatmap";
 export const TABS: Tab[] = ["overview", "timeline", "units", "strikes", "town", "money", "heatmap"];
 export const TAB_NAMES: Record<Tab, string> = { overview: "Overview", timeline: "Timeline", units: "Units", strikes: "Strikes", town: "Town", money: "Money", heatmap: "Kill heatmap" };
-export interface TabCtx { broken: { key: string; was: number | null; now: number }[]; live: boolean; timelineCols?: Col[] }
+export interface TabCtx { broken: { key: string; was: number | null; now: number }[]; live: boolean; timelineCols?: Col[]; heatKinds?: [string, string][] } // 0.66: heatKinds: [unit kind, name] for the heatmap picker
 
 const esc = (t: string) => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const fin = (v: number) => (Number.isFinite(v) ? v : 0);
@@ -204,7 +204,8 @@ export function tabHtml(tab: Tab, r: BattleRecord, ctx: TabCtx): string {
     case "strikes": return strikes(r);
     case "town": return town(r, ctx);
     case "money": return moneyTab(r);
-    case "heatmap": return ctx.live ? `<div class="er-panel"><h3>Kill heatmap</h3><p class="er-dim">Where your units and strikes killed the infected, drawn over the map.</p><button data-act="heatmap">Show the kill heatmap on the map</button></div>`
+    case "heatmap": return ctx.live ? `<div class="er-panel hv"><div class="hv-bar"><h3>Kill heatmap</h3><select class="hv-kind"><option value="">All kills</option>${(ctx.heatKinds ?? []).map(([k, n]) => `<option value="${esc(k)}">${esc(n)}</option>`).join("")}</select>`
+      + `<span class="er-dim">Drag to move, wheel to zoom, double-click to fit. Point at a spot for its kills.</span></div><div class="hv-wrap"><canvas class="hv-canvas"></canvas><div class="hv-read" hidden></div></div></div>` // 0.66: explored here, not on the map
       : `<div class="er-panel er-empty">The heatmap is shown only right after a battle.</div>`;
   }
 }

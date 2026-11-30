@@ -30,8 +30,9 @@ every release, and Settings can install updates automatically. Your save is back
   reach of the infected; right-click a street and they come down and fight as a fire team. Lost soldiers can be
   replaced mid-battle. A city block holds as many forts as fit, 16 m apart. Tanks, APCs and squads in the field head
   home for ammo at 30%, and the battleship's close-in guns keep a kill ring around the hull.
-- **Command.** A classic RTS bottom panel: minimap, info card, selection, three build menus (Units, Actions,
-  Support) and the selected units' orders, every button a picture with its key (hover for name, key and price). Two
+- **Command.** A classic RTS bottom panel: minimap, info card, selection, three build menus as folder tabs (Units,
+  Actions, Support) and the selected units' orders, every button a picture with its key (hover for name, key and
+  price; spent stockpiles look used up, not locked). Two
   key layouts: **Grid (RTS)**, the default, where Q W E R T / A S D F G / Z X C V B match the 5x3 command card's places
   (the build menus open in the card: Z then T is a tank, X then Q an airstrike; the other menus' keys switch in one
   press; Shift keeps a menu open), and **WASD
@@ -47,10 +48,11 @@ every release, and Settings can install updates automatically. Your save is back
 - **People.** Every dot is a person with a family and a story: some go home first to gather their kids, some carry
   guns, a few refuse to leave until a unit talks them out.
 - **Round end.** The round ends when everyone left alive is out. You get a score out of 100 (people saved, speed,
-  city intact, zombies killed) and a medal. Then keep fighting endless, harder hordes for a Mayhem score, or end there.
+  city intact, zombies killed) and a medal. Then keep fighting endless, harder hordes for a Mayhem score (every per-battle cap lifts), or end there.
 - **After-action report.** The end screen charts the battle minute by minute, lists every unit and strike with its
   kills, and tells the town's story: which families got out together, who was lost, the people who refused to leave,
-  and a dozen short stories taken from what really happened to them. Every battle is kept in your save slot's history,
+  and a dozen short stories taken from what really happened to them. Its kill heatmap drags and zooms, and pointing
+  at a spot shows the kills there. Every battle is kept in your save slot's history,
   with career totals.
 - **Statistics.** Career totals, every battle's score, kills and cost per unit and strike, your best medal on every
   city and difficulty, personal records and the full battle history, filterable by difficulty and city. Any past

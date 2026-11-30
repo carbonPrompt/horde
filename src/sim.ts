@@ -1694,8 +1694,8 @@ export class Sim {
     if (kind === "evac") { if (t !== BUILDING && t !== ROAD && t !== PARK) return `${spec.name}s go on a rooftop, a street or a park.`; }
     else if (t !== BUILDING) return `${spec.name}s go on buildings.`;
     if (!this.unitInZone({ x, y })) return kind === "evac" ? `${spec.name}s must be placed inside a safe zone.` : `${spec.name}s must be placed on a building inside a safe zone.`;
-    if (kind === "militia" && this.supports.filter(b => b.kind === "militia").length >= C.MILITIA_MAX) return `Only ${C.MILITIA_MAX} Armories per battle.`;
-    if (kind === "repair" && this.supports.filter(b => b.kind === "repair").length >= C.REPAIR_MAX) return `Only ${C.REPAIR_MAX} Repair Yards per battle.`; // 0.50 stopgap
+    if (kind === "militia" && !this.noLimits && this.supports.filter(b => b.kind === "militia").length >= C.MILITIA_MAX) return `Only ${C.MILITIA_MAX} Armories per battle.`;
+    if (kind === "repair" && !this.noLimits && this.supports.filter(b => b.kind === "repair").length >= C.REPAIR_MAX) return `Only ${C.REPAIR_MAX} Repair Yards per battle.`; // 0.50 stopgap
     const near = this.overlapAt(spec.foot, x, y);
     if (near) return near;
     if (this.remaining() < this.supportCost(kind, x, y)) return "Not enough budget.";
@@ -1828,7 +1828,7 @@ export class Sim {
   }
   buyAbility(k: C.AbilityKind): string | null {
     if (this.phase === "over") return "The battle is over.";
-    if (this.bought[k] >= C.ABILITIES[k].max && !this.dev.noStockpileLimits) return `Only ${C.ABILITIES[k].max} ${C.ABILITIES[k].name} available per battle.`;
+    if (this.bought[k] >= C.ABILITIES[k].max && !this.noLimits) return `Only ${C.ABILITIES[k].max} ${C.ABILITIES[k].name} available per battle.`;
     const cost = this.abilityCost(k);
     if (this.remaining() < cost) return "Not enough money.";
     this.bought[k]++; this.charges[k]++;
@@ -5876,7 +5876,20 @@ export class Sim {
   }
   /** The round is over (city empty or stalled): score it, freeze it, keep the battle running for Keep fighting. */
   /** 0.57: the page says the player chose Keep fighting. */
-  markKeepFighting() { St.event(this.stats, St.SE_KEEP_FIGHTING, this.time, 0, 0); }
+  /** 0.66: the player chose Keep fighting at round end: from then on no per-battle caps (prices still apply). */
+  keepFighting = false;
+  markKeepFighting() { this.keepFighting = true; St.event(this.stats, St.SE_KEEP_FIGHTING, this.time, 0, 0); }
+  /** 0.66: per-battle caps are off (dev "No ordnance limits", or after Keep fighting). */
+  get noLimits(): boolean { return this.dev.noStockpileLimits || this.keepFighting; }
+  /** 0.66: t is at its per-battle cap with nothing left to use: a strike bought to its max with no charges, or the
+   *  most Armories / Repair Yards. False when the caps are off and for anything without a cap. */
+  atCap(t: string): boolean {
+    if (this.noLimits) return false;
+    if (t in C.ABILITIES) { const k = t as C.AbilityKind; return this.bought[k] >= C.ABILITIES[k].max && this.charges[k] <= 0; }
+    if (t === "militia") return this.supports.filter(b => b.kind === "militia").length >= C.MILITIA_MAX;
+    if (t === "repair") return this.supports.filter(b => b.kind === "repair").length >= C.REPAIR_MAX;
+    return false;
+  }
   /** 0.59: copy the sim's own running counts into the recorder (each sample, and before the record is built). */
   syncCounters() {
     const c = this.stats.c; c.swimmers = this.swimmersKilled; c.guardKills = this.guardKills; c.talkedOut = this.talkedOut;
