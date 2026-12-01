@@ -53,6 +53,26 @@ try {
     const hs = await cdp.eval(`(() => { const e = document.getElementById('hud'); return { sw: e.scrollWidth, cw: e.clientWidth }; })()`) as { sw: number; cw: number };
     if (hs.sw > hs.cw + 1) { fails.push(`${w}x${h} bottom panel scrolls sideways (${hs.sw} > ${hs.cw})`); await shot(`fail-${w}-panel`); }
     await shot(`panel-${w}x${h}`);
+    // 0.66.1: every build picture's card (hovered tile): no stat value runs past the card's right edge
+    let tileCards = 0;
+    for (const t of tabs) {
+      await cdp.eval(`document.querySelector('#btabs button[data-cat="${t}"]').click()`);
+      const n = await cdp.eval(`document.querySelectorAll('#bgrid .btile').length`) as number;
+      for (let j = 0; j < n; j++) {
+        const c = await cdp.eval(`(() => { const r = document.querySelectorAll('#bgrid .btile')[${j}].getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`) as [number, number];
+        await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: c[0], y: c[1] });
+        await cdp.eval(`hordeShot.step(0.1)`);
+        const r = await cdp.eval(`(() => { const b = document.getElementById('infocard'); if (!b || b.hidden) return null; b.getAnimations().forEach(a => a.finish()); const rc = b.getBoundingClientRect(), right = rc.right - parseFloat(getComputedStyle(b).paddingRight) - parseFloat(getComputedStyle(b).borderRightWidth);
+          const over = [...b.querySelectorAll('.ip-grid b, .ip-grid span, .ip-desc, .ip-tags div')].filter(e => e.getBoundingClientRect().right > right + 1 || e.scrollWidth > e.clientWidth + 1).map(e => (e.textContent || '').trim().slice(0, 40));
+          return { title: b.querySelector('.ip-title')?.textContent ?? '', over }; })()`) as { title: string; over: string[] } | null;
+        if (!r) continue;
+        tileCards++;
+        if (process.env.TILESHOTS && new RegExp(process.env.TILESHOTS, 'i').test(r.title)) await shot(`tile-${w}-${r.title.replace(/\W+/g, '')}`);
+        if (r.over.length) { fails.push(`${w}x${h} tile card ${t}/${r.title}: runs off the card: ${JSON.stringify(r.over)}`); await shot(`fail-${w}-tile-${t}-${j}`); }
+      }
+    }
+    await cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x: 400, y: 300 });
+    console.log(`${w}x${h} tile cards: ${tileCards} checked`);
     // info cards: select each unit, then hover it
     const units = await cdp.eval(`horde.sim.units.map((u, i) => [i, u.kind, Math.floor(u.x), Math.floor(u.y)])`) as [number, string, number, number][];
     for (const [i, kind] of units) {

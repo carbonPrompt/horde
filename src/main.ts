@@ -2840,11 +2840,11 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
         `<div><span>Damage</span><b>${spec.damage.toLocaleString()}${spec.splash ? ` (${(spec.splash * C.CELL_M).toFixed(1)}m splash)` : ""}</b></div>` +
         `<div><span>Fire Rate</span><b>${spec.rate}/s (${dps.toLocaleString()} DPS)</b></div>` +
         `<div><span>Range</span><b>${rangeStr}</b></div>` +
-        `<div><span>Ammo</span><b>${ammoStr}</b></div>` +
         `<div><span>Deployment</span><b>${spec.deploy}s (${info.transport.split(" ")[0]})</b></div>` +
         `<div><span>Struct. Dmg</span><b>${info.structDmg.split(" ")[0]}</b></div>` +
         (spec.mobile ? `<div><span>Armor / Speed</span><b>${spec.mobile.hp === Infinity ? "Invulnerable" : `${spec.mobile.hp} HP`} · ${(spec.mobile.speed * C.CELL_M).toFixed(1)}m/s</b></div>` : spec.hp ? `<div><span>Armor</span><b>${spec.hp} HP · blocks the street</b></div>` : "") +
         (sim.phase !== "plan" ? `<div><span>Active / Kills</span><b>${activeCount} deployed · ${classKills.toLocaleString()} kills</b></div>` : "") +
+        `<div style="grid-column:1/-1"><span>Ammo</span><b>${ammoStr}</b></div>` + // 0.66.1: full row, the long text never clips
       `</div>` +
       `<div class="ip-tags">${info.specials.map(s => `<div>${withKeys(s)}</div>`).join("")}</div>`,
       spec.color
@@ -2862,7 +2862,7 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       `<div class="ip-desc">${spec.hint}</div>` +
       `<div class="ip-grid">` +
         `<div><span>Effect Radius</span><b>${spec.radius * C.CELL_M} m</b></div>` +
-        `<div><span>Deploy Time</span><b>${spec.deploy}s (${info.transport})</b></div>` +
+        `<div style="grid-column:1/-1"><span>Deploy Time</span><b>${spec.deploy}s (${info.transport})</b></div>` +
         `<div style="grid-column:1/-1"><span>Primary Effect</span><b>${info.effect}</b></div>` +
         (count > 0 ? `<div style="grid-column:1/-1"><span>Active in Zone</span><b>${count} operational</b></div>` : "") +
       `</div>` +

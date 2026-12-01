@@ -509,9 +509,9 @@
   #hud-info #infocard .ip-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   #hud-info #infocard .ip-head > :not(.ip-title) { white-space: nowrap; font-size: 11.5px; }
   #hud-info #infocard .ip-role { letter-spacing: 0.4px; }
-  #hud-info #infocard .ip-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); padding: 5px 7px; gap: 3px 10px; }
+  #hud-info #infocard .ip-grid { grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); padding: 5px 7px; gap: 3px 10px; } /* 0.66.1: two columns only when each fits a label and its value; else one stat per row */
   #hud-info #infocard .ip-grid span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  #hud-info #infocard .ip-grid b, #hud-info #person .ip-grid b { white-space: nowrap; margin-left: auto; }
+  #hud-info #infocard .ip-grid b, #hud-info #person .ip-grid b { margin-left: auto; text-align: right; min-width: 0; overflow-wrap: anywhere; } /* 0.66.1: a value too long for its row wraps instead of running off the card */
   #hud-info #infocard .ip-grid div, #hud-info #person .ip-grid div { flex-wrap: wrap; column-gap: 6px; row-gap: 0; } /* a long value drops under its label instead of clipping */
   #hud-sel { display: flex; flex-direction: column; gap: 3px; overflow-y: auto; }
   #hud-sel .sel-head { font-weight: 800; color: #fff; font-size: 12.5px; }

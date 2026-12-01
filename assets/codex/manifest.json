@@ -128,10 +128,10 @@
   "h": 58
  },
  "controls-hud": {
-  "version": "0.66.0",
-  "rev": 6,
-  "recipeHash": "fd2bfb928d5b",
-  "bytes": 59673,
+  "version": "0.66.1",
+  "rev": 7,
+  "recipeHash": "4d3e560bd49a",
+  "bytes": 50803,
   "w": 1366,
   "h": 406
  },
@@ -424,10 +424,10 @@
   "h": 262
  },
  "units-selected-card": {
-  "version": "0.61.0",
-  "rev": 4,
-  "recipeHash": "c76a9007cf50",
-  "bytes": 76652,
+  "version": "0.66.1",
+  "rev": 5,
+  "recipeHash": "95dd1e610355",
+  "bytes": 63233,
   "w": 960,
   "h": 540
  }

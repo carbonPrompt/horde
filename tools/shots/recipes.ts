@@ -26,7 +26,7 @@ export const RECIPES: Recipe[] = [
   { ...FH, id: "battle-horde-arrow", kind: "shot", camera: { x: 200, y: 150, scale: 1.55 }, crop: MAP, setup: BATTLE(50) },
   { ...FH, id: "battle-money-bar", kind: "shot", camera: { x: 191, y: 106, scale: 4 }, crop: [0, 0, 700, 76], setup: BATTLE(30) },
   { ...FH, rev: 4, id: "people-person-window", kind: "shot", camera: { x: 191, y: 106, scale: 5 }, setup: [...BATTLE(12), "person 178,140", "cursor off"] },
-  { ...FH, rev: 4, id: "units-selected-card", kind: "shot", camera: { x: 186, y: 92, scale: 6 }, setup: [...BASE, "select 186,78"] },
+  { ...FH, rev: 5, id: "units-selected-card", kind: "shot", camera: { x: 186, y: 92, scale: 6 }, setup: [...BASE, "select 186,78"] },
   { ...FH, id: "units-ac130-orbit", kind: "shot", camera: { x: 191, y: 150, scale: 3 }, crop: MAP,
     setup: [...BASE, "ability gunship", "battle", "advance 30", "tool gunship", "click 191,150", "advance 25", "cursor off"] },
   { ...FH, id: "support-radius", kind: "shot", camera: { x: 191, y: 106, scale: 3.5 }, crop: MAP,
@@ -37,7 +37,7 @@ export const RECIPES: Recipe[] = [
     setup: [ZONE, "place garrison 172,78", "place garrison 190,106", "place sniper 186,78", "battle", "advance 3", "select 190,106", "key Ctrl+1", "select 172,78", "key Ctrl+2", "select 186,78", "key Ctrl+3", "key 1", "cursor off"] },
   { ...FH, rev: 2, id: "clip-troops-fortify", kind: "clip", camera: { x: 191, y: 119, scale: 8 }, crop: [180, 140, 600, 180], seconds: 12.5,
     setup: [ZONE, "place garrison 191,119", "battle", "advance 3", "select 191,119", "click 192,126 right"], action: ["advance 12.5"] },
-  { ...FH, rev: 6, id: "controls-hud", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 340, 1366, 406], setup: [...BATTLE(3), "select 172,78", "cursor off"] }, // 0.51 (0.63: the Grid card)
+  { ...FH, rev: 7, id: "controls-hud", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 340, 1366, 406], setup: [...BATTLE(3), "select 172,78", "cursor off"] }, // 0.51 (0.63: the Grid card)
   { ...FH, rev: 1, id: "grid-card-idle", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "cursor off"] }, // 0.63
   { ...FH, rev: 1, id: "grid-card-units", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "key z", "cursor off"] }, // 0.63
   // ---------- clips ----------
