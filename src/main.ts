@@ -3,15 +3,16 @@ import { BRIDGE, BUILDING, CityMap, INFRA_HIGHWAY, INFRA_RAIL, INFRA_STATION, PA
 import { fetchLiveOsmCity } from "./osm";
 import { CIV, FORT_CLOSE, INF, SAFE_CIV, SHOT_CANNON, SHOT_ROCKET, SHOT_SHELL, SHOT_SNIPER, Sim } from "./sim";
 import type { Score, Entity, Orbit, Unit } from "./sim";
+import { fireImageBox, isGutted } from "./fire"; // 0.69 (0.70.1: isGutted)
 import { groupsToPlan, groupsFromPlan, pruneGroups, assignGroup, groupUnits, groupSummary } from "./groups";
-import { commandCard, selectionGrid, infoSource, cardFloats, buildTileSize, buildTabs, tileState, cardRise, strikeLabel, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
+import { dropArmMatches, commandCard, selectionGrid, infoSource, cardFloats, buildTileSize, buildTabs, tileState, cardRise, strikeLabel, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
 import { rosterGroups, rosterLine, TROUBLE_WORDS } from "./roster";
 import { menuAfterMapClick, QUICK_SLOTS, keyLabel, keyFor, keyOf, actionFor, setBinds, cleanKeys, overrides, bindProblem, binds, withKeys, menuStep, menuOfTool, MENU_NAME, MENU_ITEMS, controlsRows, resetGroup, presetDefaults, setPreset, preset, presetSwitchResets, type Group, type Binds, type Ctx, type MenuId, type Preset } from "./keymap";
 import { orderIcon } from "./ordericons";
 import { cleanQuickbar, setSlot, swapSlots, clearSlot, type Slots } from "./quickbar";
 import { describeCell, estimateAt } from "./cursorinfo";
 import { keyIntent, cameraKeysActive, pruneSelection, typingInField, groupIntent, type ArmCmd } from "./input";
-import { drawMinimap, miniToWorld, drawPings, pickPing } from "./minimap";
+import { drawMinimap, miniToWorld, drawPings, pickPing, windLabel, windFrom } from "./minimap";
 import { soldierCardLines } from "./squads";
 import type { Ping } from "./sim";
 import * as Save from "./save";
@@ -91,7 +92,7 @@ function cardActionId(b: HTMLElement): string {
 function presetKeys() { return save.settings.keyPreset === "wasd" ? save.settings.keys : save.settings.keysGrid; }
 const perf = new Perf();
 
-type Tool = "pan" | "order" | "zone" | "gate" | C.UnitKind | C.SupportKind | "remove" | C.AbilityKind | "c4" | "depot";
+type Tool = "pan" | "order" | "zone" | "gate" | C.UnitKind | C.SupportKind | "remove" | C.AbilityKind | "c4" | "depot" | "firecharge";
 const ABILITY_KINDS = Object.keys(C.ABILITIES) as C.AbilityKind[];
 const isAbility = (t: Tool): t is C.AbilityKind => t in C.ABILITIES;
 const isSupport = (t: Tool): t is C.SupportKind => t in C.SUPPORTS;
@@ -151,6 +152,7 @@ let selSoldier: import("./squads").Soldier | null = null; // 0.49: the soldier w
 let sel: Entity[] = []; // 0.44/0.45: what is selected with the Move/Aim tool (click, Shift-click, or drag a box)
 let selZone = -1; // 0.50: a safe zone selected by clicking its open ground (bindable to a group key; Troops deploy from it)
 let lastGroupKey = { n: -1, t: 0 }; // 0.50: a group key pressed twice quickly jumps the camera there
+let dropArm: number[] | null = null; // 0.71 review I1: a water drop over the zone waiting for its confirm: [start x, start y, end x, end y]
 let armedCmd: ArmCmd | null = null; // 0.45: A/P/E pressed: the next left-click aims it
 let box: [number, number, number, number] | null = null; // 0.45: selection box being dragged (canvas px)
 let hover: [number, number] | null = null; // cell under the mouse
@@ -282,7 +284,7 @@ function exportPlan(): Plan {
         : [u.kind, ux, uy, u.mode ?? "near"] as Plan["units"][number];
     }),
     supports: sim.supports.map(b => [b.kind, b.x, b.y]),
-    abilities: { ...sim.bought }, c4: [...sim.c4], demo: [...sim.demo], start: startMin,
+    abilities: { ...sim.bought }, c4: [...sim.c4], demo: [...sim.demo], fireCharges: [...sim.fireCh], start: startMin,
     ...sim.exportSupplyPlan(planned), // 0.60
   };
 }
@@ -322,6 +324,7 @@ function importPlanInner(p: Plan) {
   for (const k of ABILITY_KINDS) for (let n = p.abilities?.[k] ?? 0; n > 0; n--) sim.buyAbility(k);
   for (const b of p.c4 ?? []) if (sim.bridges[b] && sim.remaining() >= C.C4_COST) sim.c4.add(b);
   for (const i of p.demo ?? []) sim.toggleDemo(i % sim.w, (i / sim.w) | 0); // 0.38
+  for (const i of p.fireCharges ?? []) sim.toggleFireCharge(i % sim.w, (i / sim.w) | 0); // 0.69
   if (doubled) say(`${doubled === 1 ? "A Troops squad or Sniper team sat" : `${doubled} Troops squads or Sniper teams sat`} closer than 16 m to another fort in this plan; ${doubled === 1 ? "it was" : "they were"} left out.`, 6000);
 }
 function newSim(keepPlan: boolean, newSeed = false) {
@@ -1018,7 +1021,7 @@ function setTool(t: Tool) {
   orderSel = null; nukeArm = null;
   if (t === "order") { t = "pan"; say(withKeys("Select units (click them or drag a box), then right-click where to send them. {key:order.amove} attack-move, {key:order.patrol} patrol, {key:order.escort} escort, {key:order.stop} stop, {key:order.standby} stand by."), 6000); } // 0.45: the Order card now opens unit control
   if (t !== "pan" && (sel.length || armedCmd)) { sel = []; armedCmd = null; renderActions(); } // 0.44: the strip goes with the selection
-  tool = t; strikeStart = null;
+  tool = t; strikeStart = null; dropArm = null;
   openCatFor(t); // 0.51 review: after tool = t, so the right tile lights
   if (t !== "zone") draft = [];
   document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => b.classList.toggle("on", b.dataset.tool === t));
@@ -1033,6 +1036,7 @@ function setTool(t: Tool) {
     apache: "Click anywhere inside your safe zone. An AH-64 flies over everything, hunting infected near its post with a 30 mm gun and rockets. Takes strike orders (Order tool) anywhere.",
     reaper: "Click anywhere inside your safe zone. An MQ-9 drone loiters over a wide area firing Hellfires at the densest packs. Takes strike orders (Order tool) anywhere.",
     howitzer: "Click a street or park inside your zone. Howitzers shell the thickest crowds far away, slowly. Can't hit anything close.",
+    fireengine: "Click a street inside your safe zone or within 20 m of it (fire crews won't drive into the horde). It puts out every fire within 50 m on its own, the zone first; select it and use {key:order.wet} to soak an area ahead of a fire.",
     apc: "Click a street, even outside the zone. The APC guards that spot; low on ammo it parks at the wall, clear of the gates, until an engineer brings a crate.",
     depot: "Click a fuel depot (orange) to set it off: a huge blast that kills everyone near it, civilians too.",
     gunboat: "Click the river. The gunboat patrols the water near where you put it and shoots crowds by the banks. Infected can't reach it.",
@@ -1047,8 +1051,9 @@ function setTool(t: Tool) {
     evac: C.SUPPORTS.evac.hint, police: C.SUPPORTS.police.hint, militia: C.SUPPORTS.militia.hint,
     budget: C.SUPPORTS.budget.hint, repair: C.SUPPORTS.repair.hint, radio: C.SUPPORTS.radio.hint,
     supply: C.SUPPORTS.supply.hint, command: C.SUPPORTS.command.hint,
-    para: C.ABILITIES.para.hint, airstrike: C.ABILITIES.airstrike.hint, firebomb: C.ABILITIES.firebomb.hint,
+    para: C.ABILITIES.para.hint, airstrike: C.ABILITIES.airstrike.hint, firebomb: C.ABILITIES.firebomb.hint, maffs: C.ABILITIES.maffs.hint, bucket: C.ABILITIES.bucket.hint,
     supply_drop: C.ABILITIES.supply_drop.hint,
+    firecharge: "Click a street, park or bridge to plant a fire charge, click again to remove it (planning). Battle: click a planted charge to light it: a 16 m pool of fire burning 45 s. Infected walk in and burn; people go around.",
     c4: "Click a bridge or a building to plant a charge, click again to remove it. Battle: click a charged one to blow it. A building drops into rubble that slows everyone: block a road or clear a sight line.",
   };
   const ht = withKeys(hints[t]); $("hint").textContent = ht; $("hint").title = ht; // 0.63: keys follow the live layout // one line in the footer; the full text on hover
@@ -1135,7 +1140,7 @@ function click(cx: number, cy: number) {
       if (e) say(e); else { say("Boom."); log("info", "depot-blown", { x, y, t: +sim.time.toFixed(1) }); }
       break;
     }
-    case "garrison": case "sniper": case "turret": case "mortar": case "howitzer": case "apc": case "gunboat": case "battleship": case "himars": case "tank": case "apache": case "reaper": {
+    case "garrison": case "sniper": case "turret": case "mortar": case "howitzer": case "apc": case "gunboat": case "battleship": case "himars": case "tank": case "apache": case "reaper": case "fireengine": {
       const placedTip = () => { tip("targeting"); if (tool === "apc" || tool === "tank" || tool === "gunboat") tip("mobile"); }; // 0.41
       if (!planning && (tool === "garrison" || tool === "sniper")) { const e = sim.placeTroopsAt(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name}: Black Hawk inbound (${C.UNITS[tool].deploy} s)${sim.map.tile[sim.idx(x, y)] === BUILDING ? ", fortifying that roof" : ""}.`, 2500); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } // 0.50 review I6 (0.65: by Black Hawk to the spot)
       if (!planning) { const e = sim.place(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name} deploying (${C.UNITS[tool].deploy} s).`, 2000); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } const e = sim.place(tool, x, y); if (e) say(e); else placedTip(); break; }
@@ -1144,6 +1149,15 @@ function click(cx: number, cy: number) {
       if (!e && tool === "evac" && sim.supports.filter(b => b.kind === "evac").length === 2) tip("padCost"); // 0.41
       if (e) say(e);
       else if (!planning) { say(`${C.SUPPORTS[tool].name} deploying (${C.SUPPORTS[tool].deploy} s).`, 2000); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); }
+      break;
+    }
+    case "firecharge": { // 0.69: plant (or remove while planning), then light in battle
+      const at = sim.fireChAt(x, y);
+      const e = planning || at < 0 ? sim.toggleFireCharge(x, y) : sim.lightFireCharge(x, y);
+      if (e) say(e);
+      else if (planning) say(at >= 0 ? "Fire charge removed." : "Fire charge planted. Light it during the battle.", 2500);
+      else if (at < 0) say("Fire charge planted. Click it again to light it.", 3000);
+      else { say("Fire charge lit."); log("info", "firecharge-lit", { x, y, t: +sim.time.toFixed(1) }); }
       break;
     }
     case "c4": {
@@ -1162,7 +1176,7 @@ function click(cx: number, cy: number) {
       if (e) say(e); else if (!planning) { say("Bridge down!"); log("info", "bridge-blown", { x, y, t: +sim.time.toFixed(1) }); }
       break;
     }
-    case "airstrike": case "firebomb": case "para": case "supply_drop": case "barrage": case "moab": case "nuke": case "a10": case "cluster": case "tomahawk": case "gunship": {
+    case "airstrike": case "firebomb": case "para": case "supply_drop": case "barrage": case "moab": case "nuke": case "a10": case "cluster": case "tomahawk": case "gunship": case "maffs": case "bucket": {
       if (planning) { say("Buy abilities with their buttons now; aim them during the battle."); break; }
       const zs = tool === "nuke" || tool === "moab" ? sim.zoneHitShare(tool, cx, cy) : 0; // 0.38: the outside controller can hit the zone, with a warning
       if ((tool === "nuke" || (tool === "moab" && zs > 0)) && (!nukeArm || Math.hypot(nukeArm[0] - cx, nukeArm[1] - cy) > 4)) {
@@ -1177,9 +1191,15 @@ function click(cx: number, cy: number) {
         if (be) { say(be, 2500); strikeStart = null; break; }
         log("info", "bought-in-battle", { kind: tool, left: sim.remaining() });
       }
-      const line = tool === "airstrike" || tool === "a10";
+      const line = tool === "airstrike" || tool === "a10" || tool === "firebomb" || tool === "maffs"; // 0.69: Napalm is a run too (0.71: and MAFFS)
       if (line && !strikeStart) { strikeStart = [cx, cy]; say("Now click where the run ends."); break; }
       const [sx, sy] = line ? strikeStart! : [cx, cy];
+      if ((tool === "maffs" || tool === "bucket") && sim.dropTouchesZone(tool, sx, sy, cx, cy) && !dropArmMatches(dropArm, sx, sy, cx, cy)) { // 0.71: over the zone: confirm (review I1: the same run, both ends)
+        dropArm = [sx, sy, cx, cy];
+        say("Water drop over your safe zone: people under it will be knocked down, a few may die. Click the same spot again to confirm.", 7000);
+        break;
+      }
+      dropArm = null;
       const e = sim.useAbility(tool, sx, sy, cx, cy);
       strikeStart = null;
       if (e) { say(e); break; }
@@ -1193,6 +1213,86 @@ function click(cx: number, cy: number) {
 }
 
 let drag: { x: number; y: number; moved: boolean; pan: boolean } | null = null;
+
+// 0.69: fire. The burning cells go into a small canvas (a pixel per cell) rebuilt only when the grid changes (a fire
+// tick or a new fire), then laid over the map once, smoothed, with a flicker.
+let fireCv: OffscreenCanvas | null = null, fireBox: { x0: number; y0: number; w: number; h: number } | null = null, fireKey = "";
+function drawFire(s: number, now: number) {
+  const g = sim.fire;
+  if (!g.n) { fireBox = null; return; }
+  const key = `${Math.floor(sim.tick / Math.max(1, Math.round(C.FIRE_TICK_S * C.TICK_HZ)))}|${g.lit}|${g.n}`;
+  if (key !== fireKey || !fireCv || !fireBox) {
+    fireKey = key;
+    const img = fireImageBox(g, sim.w);
+    if (!img) { fireBox = null; return; }
+    if (!fireCv || fireCv.width < img.w || fireCv.height < img.h) fireCv = new OffscreenCanvas(Math.max(img.w, fireCv?.width ?? 0), Math.max(img.h, fireCv?.height ?? 0));
+    const c2 = fireCv.getContext("2d")!;
+    c2.clearRect(0, 0, fireCv.width, fireCv.height);
+    c2.putImageData(new ImageData(img.rgba, img.w, img.h), 0, 0);
+    fireBox = img;
+  }
+  const b = fireBox;
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.82 + 0.18 * Math.sin(now / 70);
+  ctx.drawImage(fireCv!, 0, 0, b.w, b.h, cam.x + b.x0 * s, cam.y + b.y0 * s, b.w * s, b.h * s);
+  ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.12 + 0.08 * Math.sin(now / 53 + 1.3); // a glow that breathes
+  ctx.drawImage(fireCv!, 0, 0, b.w, b.h, cam.x + (b.x0 - 0.5) * s, cam.y + (b.y0 - 0.5) * s, (b.w + 1) * s, (b.h + 1) * s);
+  ctx.restore();
+}
+// 0.71: wet cells (hoses and drops) as a thin blue tint, one small image over the wet cells' box, rebuilt each fire tick.
+let wetCv: OffscreenCanvas | null = null, wetBox: { x0: number; y0: number; w: number; h: number } | null = null, wetKey = "";
+function drawWet(s: number) {
+  const g = sim.fire;
+  if (!g.wetN) { wetBox = null; wetKey = ""; return; }
+  const key = `${Math.floor(sim.tick / Math.max(1, Math.round(C.FIRE_TICK_S * C.TICK_HZ)))}|${g.wetN}`;
+  if (key !== wetKey || !wetCv || !wetBox) {
+    wetKey = key;
+    const w = sim.w; let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    for (let j = 0; j < g.wetN; j++) { const c = g.wetList[j], x = c % w, y = (c / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { wetBox = null; return; }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, img = new ImageData(bw, bh), d = img.data, full = Math.max(1, Math.round(C.WET_DROP_S / C.FIRE_Q));
+    for (let j = 0; j < g.wetN; j++) {
+      const c = g.wetList[j], o = (((c / w) | 0) - y0) * bw + (c % w) - x0, v = g.wet[c]; if (!v) continue;
+      d[o * 4] = 70; d[o * 4 + 1] = 150; d[o * 4 + 2] = 235; d[o * 4 + 3] = Math.round(40 + 70 * Math.min(1, v / full)); // fades as it dries
+    }
+    if (!wetCv || wetCv.width < bw || wetCv.height < bh) wetCv = new OffscreenCanvas(Math.max(bw, wetCv?.width ?? 0), Math.max(bh, wetCv?.height ?? 0));
+    const c2 = wetCv.getContext("2d")!; c2.clearRect(0, 0, wetCv.width, wetCv.height); c2.putImageData(img, 0, 0);
+    wetBox = { x0, y0, w: bw, h: bh };
+  }
+  const b = wetBox!;
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(wetCv!, 0, 0, b.w, b.h, cam.x + b.x0 * s, cam.y + b.y0 * s, b.w * s, b.h * s);
+  ctx.restore();
+}
+// 0.70: burned-out building cells (fire gutted them: damage at FIRE_GUT_DMG, no map rebuild) drawn charred, from a
+// small canvas over their bounding box, rebuilt when the count changes (at most once a second in battle).
+let gutCv: OffscreenCanvas | null = null, gutBox: { x0: number; y0: number; w: number; h: number } | null = null, gutKey = -1, gutT = 0;
+function drawGutted(s: number, now: number) {
+  if (!sim.fireGutted) { gutBox = null; gutKey = 0; return; }
+  if (sim.fireGutted !== gutKey && (now - gutT > 1000 || sim.phase !== "battle")) {
+    gutKey = sim.fireGutted; gutT = now;
+    const { w, tile } = sim.map, rub = sim.rubble, fg = sim.fire; // 0.70.1: burned out, not merely blast-damaged
+    let x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+    for (let i = 0; i < tile.length; i++) if (isGutted(fg, tile, i) && !rub[i]) { const x = i % w, y = (i / w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) { gutBox = null; return; }
+    const bw = x1 - x0 + 1, bh = y1 - y0 + 1, img = new ImageData(bw, bh), d = img.data;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * w + x; if (!isGutted(fg, tile, i) || rub[i]) continue;
+      const o = ((y - y0) * bw + x - x0) * 4, sp = ((i * 2654435761) >>> 27) & 31; // soot, a few cells still glowing
+      if (sp === 0) { d[o] = 120; d[o + 1] = 40; d[o + 2] = 12; } else { d[o] = 26 + (sp >> 2); d[o + 1] = 22 + (sp >> 3); d[o + 2] = 20 + (sp >> 3); }
+      d[o + 3] = 235;
+    }
+    if (!gutCv || gutCv.width < bw || gutCv.height < bh) gutCv = new OffscreenCanvas(Math.max(bw, gutCv?.width ?? 0), Math.max(bh, gutCv?.height ?? 0));
+    const c2 = gutCv.getContext("2d")!; c2.clearRect(0, 0, gutCv.width, gutCv.height); c2.putImageData(img, 0, 0);
+    gutBox = { x0, y0, w: bw, h: bh };
+  }
+  if (!gutBox || !gutCv) return;
+  const b = gutBox;
+  ctx.save(); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(gutCv, 0, 0, b.w, b.h, cam.x + b.x0 * s, cam.y + b.y0 * s, b.w * s, b.h * s);
+  ctx.restore();
+}
 canvas.addEventListener("contextmenu", e => e.preventDefault());
 canvas.addEventListener("pointerdown", e => {
   if (armedMenu && menuAfterMapClick(armedMenu, menuKept) === null) setMenu(null); // 0.55: a click on the map lets go of a waiting build menu (0.63 review I3: not one Shift kept open)
@@ -1369,7 +1469,7 @@ addEventListener("keydown", e => {
     if (mode === "game" && sel.length) { sel = []; selSoldier = null; renderActions(); return; } // 0.44
     if (mode === "game" && selZone >= 0) { selZone = -1; renderActions(); return; } // 0.51 review: Esc lets go of a selected zone
     if (mode === "game" && draft.length) { draft = []; return; }
-    if (mode === "game" && strikeStart) { strikeStart = null; return; }
+    if (mode === "game" && strikeStart) { strikeStart = null; dropArm = null; return; }
     if (mode === "game" && $("end").hidden) pause();
     return;
   }
@@ -1460,7 +1560,7 @@ function refreshUi() {
   document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => {
     const t = b.dataset.tool as Tool;
     if (t === "depot") b.disabled = sim.phase !== "battle" || sim.depots.every(d => d.used);
-    else if (t === "c4") b.disabled = sim.phase === "over";
+    else if (t === "c4" || t === "firecharge") b.disabled = sim.phase === "over";
     else if (isAbility(t)) b.disabled = sim.phase === "over";
     else if (t === "remove") b.disabled = sim.phase === "over";
     else if (t !== "pan" && t !== "gate") b.disabled = sim.phase === "over";
@@ -1475,6 +1575,7 @@ function refreshUi() {
   $("n-depot").textContent = `×${sim.depots.filter(d => !d.used).length}`;
   renderBuild(); // 0.51: prices, charges, locks
   renderQuickbar(); // 0.54
+  { const live = [...sim.fireCh].filter(c => !sim.fireChLit.has(c)).length; $("n-firecharge").textContent = `${C.money(C.FIRE_CHARGE_COST)}${live ? ` ×${live}` : ""}`; } // 0.69
   $("n-c4").textContent = `${C.money(C.C4_COST)}${sim.c4.size - sim.blown.size ? ` ×${sim.c4.size - sim.blown.size}` : ""}`;
 }
 
@@ -1659,16 +1760,9 @@ function draw(now: number) {
     ctx.beginPath(); ctx.arc(px, py, R, 0, Math.PI * 2); ctx.stroke();
     if (s >= 3) label(be.title, px - R, py - R - 6 * devicePixelRatio); } }
   // Fires (under the agents so you can see who is burning).
-  for (const f of sim.fires) {
-    const px = cam.x + f.x * s, py = cam.y + f.y * s, R = f.r * s;
-    const fade = Math.min(1, (f.until - sim.time) / 2);
-    const g = ctx.createRadialGradient(px, py, 0, px, py, R);
-    const flick = 0.75 + 0.25 * Math.sin(now / 70 + f.x);
-    g.addColorStop(0, `rgba(255,220,120,${0.85 * fade * flick})`);
-    g.addColorStop(0.6, `rgba(255,110,20,${0.6 * fade})`);
-    g.addColorStop(1, "rgba(160,30,0,0)");
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(px, py, R, 0, 7); ctx.fill();
-  }
+  drawGutted(s, now); // 0.70: burned-out buildings, under the flames
+  drawWet(s); // 0.71: soaked cells, under the flames
+  drawFire(s, now); // 0.69: the fire grid as one image, under the agents
 
   // Fuel depots.
   for (const d of sim.depots) {
@@ -1715,6 +1809,15 @@ function draw(now: number) {
     ctx.lineWidth = 2; ctx.setLineDash([5, 3]);
     ctx.strokeRect(cam.x + x0 * s, cam.y + y0 * s, (x1 - x0 + 1) * s, (y1 - y0 + 1) * s); ctx.setLineDash([]);
     if (s > 1.2) label("C4", cam.x + (x1 + 1) * s + 4, cam.y + ((y0 + y1) / 2) * s);
+  }
+  // 0.69: planted fire charges (not yet lit)
+  for (const c of sim.fireCh) {
+    if (sim.fireChLit.has(c)) continue;
+    const px = cam.x + ((c % sim.w) + 0.5) * s, py = cam.y + (((c / sim.w) | 0) + 0.5) * s, r = Math.max(4, C.FIRE_CHARGE_R * s);
+    ctx.strokeStyle = sim.phase === "battle" ? `rgba(255,109,0,${0.6 + 0.4 * Math.sin(now / 200)})` : "#ff6d00";
+    ctx.lineWidth = 2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.arc(px, py, r, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = "#ff6d00"; ctx.fillRect(px - 2, py - 2, 4, 4);
+    if (s > 1.2) label("FIRE", px + r + 4, py);
   }
   // 0.38: building demolition charges
   for (const c of sim.demo) {
@@ -1783,7 +1886,12 @@ function draw(now: number) {
       ctx.strokeStyle = C.ABILITIES[p.kind].color; ctx.lineWidth = p.kind === "nuke" ? 4 : 2; ctx.setLineDash([6, 4]);
       ctx.globalAlpha = 0.5 + 0.5 * blink; ctx.beginPath(); ctx.arc(cam.x + p.x * s, cam.y + p.y * s, rad * s, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
       label(`${C.ABILITIES[p.kind].name.toUpperCase()} ${left.toFixed(1)}s`, cam.x + p.x * s + 8, cam.y + p.y * s - 8);
-    } else if (p.kind === "firebomb" || p.kind === "para" || p.kind === "supply_drop") {
+    } else if (p.kind === "firebomb") { // 0.69 Napalm: the strip it will lay
+      ctx.strokeStyle = `rgba(255,145,0,${0.4 + 0.5 * blink})`; ctx.lineWidth = Math.max(2, C.NAPALM_W * s); ctx.lineCap = "round";
+      ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.moveTo(cam.x + p.x * s, cam.y + p.y * s); ctx.lineTo(cam.x + p.x2 * s, cam.y + p.y2 * s); ctx.stroke();
+      ctx.globalAlpha = 1; ctx.lineCap = "butt";
+      label(`Napalm ${left.toFixed(1)}s`, cam.x + p.x * s + 8, cam.y + p.y * s - 8);
+    } else if (p.kind === "para" || p.kind === "supply_drop") {
       ctx.strokeStyle = C.ABILITIES[p.kind].color; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
       const rad = p.kind === "para" ? 4 : p.kind === "supply_drop" ? C.SUPPLY_DROP_RADIUS * 0.25 : C.FIRE_RADIUS;
       ctx.beginPath(); ctx.arc(cam.x + p.x * s, cam.y + p.y * s, rad * s + 4 * blink, 0, 7); ctx.stroke(); ctx.setLineDash([]);
@@ -2024,9 +2132,9 @@ function draw(now: number) {
     const [hx, hy] = hover;
     // 0.38: the no-fire band turns a precise strike red; the nuke and MOAB warn when they would reach the zone
     let ex = hx, ey = hy;
-    if ((tool === "airstrike" || tool === "a10") && strikeStart) {
-      const dx = ex - strikeStart[0], dy = ey - strikeStart[1], l = Math.hypot(dx, dy);
-      if (l > C.AIRSTRIKE_LEN) { ex = strikeStart[0] + dx / l * C.AIRSTRIKE_LEN; ey = strikeStart[1] + dy / l * C.AIRSTRIKE_LEN; }
+    if ((tool === "airstrike" || tool === "a10" || tool === "firebomb") && strikeStart) {
+      const dx = ex - strikeStart[0], dy = ey - strikeStart[1], l = Math.hypot(dx, dy), max = tool === "firebomb" ? C.NAPALM_LEN_MAX : tool === "a10" ? C.A10_LEN : C.AIRSTRIKE_LEN;
+      if (l > max) { ex = strikeStart[0] + dx / l * max; ey = strikeStart[1] + dy / l * max; }
     }
     const refused = strikeStart ? sim.strikeRefusal(tool, strikeStart[0], strikeStart[1], ex, ey) : sim.strikeRefusal(tool, hx, hy);
     const zoneShare = tool === "nuke" || tool === "moab" ? sim.zoneHitShare(tool, hx, hy) : 0;
@@ -2038,12 +2146,12 @@ function draw(now: number) {
       ctx.fillStyle = "rgba(255,60,60,0.14)"; ctx.beginPath(); ctx.arc(cam.x + hx * s, cam.y + hy * s, R * s, 0, 7); ctx.fill();
       label(`WARNING: ${tool === "nuke" ? "NUKE" : "MOAB"} reaches ${Math.max(1, Math.round(zoneShare * 100))}% of your safe zone`, cam.x + hx * s + 12, cam.y + hy * s + 18);
     }
-    if ((tool === "airstrike" || tool === "a10") && strikeStart) {
-      ctx.globalAlpha = 0.3; ctx.lineWidth = C.AIRSTRIKE_RADIUS * 2 * s; ctx.setLineDash([]); ctx.lineCap = "round";
+    if ((tool === "airstrike" || tool === "a10" || tool === "firebomb") && strikeStart) {
+      ctx.globalAlpha = 0.3; ctx.lineWidth = (tool === "firebomb" ? C.NAPALM_W / 2 : tool === "a10" ? C.A10_WIDTH : C.AIRSTRIKE_RADIUS) * 2 * s; ctx.setLineDash([]); ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(cam.x + strikeStart[0] * s, cam.y + strikeStart[1] * s); ctx.lineTo(cam.x + ex * s, cam.y + ey * s); ctx.stroke();
       ctx.globalAlpha = 1; ctx.lineCap = "butt";
     } else {
-      const R = tool === "firebomb" ? (sim.map.tile[sim.idx(hx | 0, hy | 0)] === PARK ? C.FIRE_RADIUS_PARK : C.FIRE_RADIUS) : tool === "para" ? C.UNITS.para.range : tool === "supply_drop" ? C.SUPPLY_DROP_RADIUS : tool === "barrage" ? C.BARRAGE_RADIUS : tool === "moab" ? C.MOAB_RADIUS : tool === "nuke" ? C.NUKE_RADIUS : tool === "cluster" ? C.CLUSTER_RADIUS : tool === "tomahawk" ? C.TOMAHAWK_RADIUS : tool === "gunship" ? C.GUNSHIP_RADIUS : tool === "a10" ? C.A10_WIDTH : C.AIRSTRIKE_RADIUS;
+      const R = tool === "firebomb" ? C.NAPALM_W / 2 : tool === "para" ? C.UNITS.para.range : tool === "supply_drop" ? C.SUPPLY_DROP_RADIUS : tool === "barrage" ? C.BARRAGE_RADIUS : tool === "moab" ? C.MOAB_RADIUS : tool === "nuke" ? C.NUKE_RADIUS : tool === "cluster" ? C.CLUSTER_RADIUS : tool === "tomahawk" ? C.TOMAHAWK_RADIUS : tool === "gunship" ? C.GUNSHIP_RADIUS : tool === "a10" ? C.A10_WIDTH : C.AIRSTRIKE_RADIUS;
       ctx.beginPath(); ctx.arc(cam.x + hx * s, cam.y + hy * s, R * s, 0, 7); ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -2139,6 +2247,13 @@ function aimArmed(cx: number, cy: number) {
     if (!ok) { say(why ?? "Select Troops or Snipers."); return; }
     armedCmd = null; renderActions(); return;
   }
+  if (cmd === "wet") { // 0.71: each selected Fire Engine soaks the area clicked (no formation spread)
+    let why: string | null = null, ok = 0;
+    for (const u of us.filter(u => u.kind === "fireengine")) { const err = sim.issue(u, { k: "wet", x: Math.floor(cx), y: Math.floor(cy) }, false); if (err) why = err; else ok++; }
+    if (!ok) { say(why ?? "Select a Fire Engine."); return; }
+    log("info", "order", { k: "wet", n: ok, x: Math.floor(cx), y: Math.floor(cy) });
+    armedCmd = null; renderActions(); return;
+  }
   if (cmd === "escort") {
     const k = sim.civAt(cx, cy, Math.max(0.8, 10 / cam.scale));
     if (k < 0) { say("Click a person to escort."); return; }
@@ -2178,7 +2293,7 @@ function renderGroupbar() {
 function runGroup(gi: { k: "assign" | "add" | "select" | "addsel"; n: number }) {
   const key = gi.n === 9 ? "0" : String(gi.n + 1);
   if (gi.k === "assign" || gi.k === "add") {
-    sim.groups = assignGroup(sim.groups, gi.n, sel, selZone, gi.k === "add");
+    sim.finishStep(); sim.groups = assignGroup(sim.groups, gi.n, sel, selZone, gi.k === "add"); // 0.68: not mid-step
     const g = sim.groups[gi.n];
     say(!g ? `Group ${key} cleared.` : "zone" in g ? `Safe zone ${g.zone + 1} is on ${key}.` : `Group ${key}: ${g.units.length} unit${g.units.length > 1 ? "s" : ""}.`, 1600);
     renderActions(); renderGroupbar(); return;
@@ -2514,7 +2629,7 @@ function drawCursorInfo(s: number) {
   if (!lines) return;
   const est = estimateAt(sim, tool, hover[0], hover[1], draft);
   const rows: [string, string][] = lines.map(t => [t, "#e2e8f0"]);
-  if (armedCmd) rows.unshift([armedCmd === "amove" ? "Attack-move: click a spot" : armedCmd === "patrol" ? "Patrol: click a spot" : armedCmd === "fortify" ? "Fortify: click a roof" : "Escort: click a person", ORDER_COLOR[armedCmd]]); // 0.45 (0.51: fortify)
+  if (armedCmd) rows.unshift([armedCmd === "amove" ? "Attack-move: click a spot" : armedCmd === "patrol" ? "Patrol: click a spot" : armedCmd === "fortify" ? "Fortify: click a roof" : armedCmd === "wet" ? "Wet: click within 50 m of the engine" : "Escort: click a person", ORDER_COLOR[armedCmd]]); // 0.45 (0.51: fortify)
   if (est?.blocked) rows.push([est.blocked, "#fbbf24"]);
   else if (est && est.price !== null) rows.push([`Cost ${C.money(est.price)} · ${C.money(est.left!)} left`, est.left! < 0 ? "#f87171" : "#86efac"]);
   if (!est?.blocked && tool in C.UNITS && Sup.ammoClass(tool as C.UnitKind) && (!C.UNITS[tool as C.UnitKind].mobile || C.UNITS[tool as C.UnitKind].on === "building")
@@ -2733,6 +2848,18 @@ function drawTransports(now: number, s: number) {
     if (tr.label && s > 1.1) label(tr.label, px + airHalfPx(air, s) + 5, py - 4);
   }
 
+  // 0.71: Black Hawks working a fire with a water bucket: low while dipping, the bucket swinging under them
+  for (const b of sim.bucketHelos) {
+    const px = cam.x + b.hx * s, py = cam.y + b.hy * s, tx = b.full ? b.tx : b.wx + 0.5, ty = b.full ? b.ty : b.wy + 0.5;
+    const hd = Math.hypot(tx - b.hx, ty - b.hy) > 0.5 ? Math.atan2(ty - b.hy, tx - b.hx) : -Math.PI / 2, alt = b.phase === "fill" ? 0.3 : 0.6;
+    const sw = Math.sin(now / 260) * 0.25, bx = px + Math.cos(hd + Math.PI + sw) * Math.max(6, s * 2.2), by = py + Math.sin(hd + Math.PI + sw) * Math.max(6, s * 2.2) + 4;
+    ctx.strokeStyle = "#cfd8dc"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.fillStyle = b.full || b.phase === "fill" ? "#4fc3f7" : "#ef6c00"; ctx.strokeStyle = "#0b1220";
+    ctx.beginPath(); ctx.arc(bx, by, Math.max(2.5, s * 0.6), 0, 7); ctx.fill(); ctx.stroke();
+    drawAirframe(ctx, "uh60", px, py, s, hd, alt, now / 1000 * 12);
+    if (s > 1.1) label(b.phase === "fill" ? "Black Hawk: filling the bucket" : b.full ? "Black Hawk: water on the way" : "Black Hawk: to the water", px + airHalfPx("uh60", s) + 5, py - 4);
+  }
+
   // 3. Mass Transit Evacuation Trains (4-car articulated commuter/metro consists on rail lines)
   for (const mt of sim.trains) {
     const px = cam.x + mt.x * s, py = cam.y + mt.y * s;
@@ -2775,7 +2902,8 @@ function idleInfo() {
   }
   const nextT = sim.phase === "battle" && Number.isFinite(sim.nextWaveT) ? Math.max(0, Math.round(sim.nextWaveT - sim.time)) : null;
   setInfoPanel(`<div class="ip-head"><span class="ip-title">${sim.phase === "plan" ? "Planning" : sim.phase === "battle" ? "Battle" : "Round over"}</span>${nextT !== null ? `<span class="ip-cost">Next horde ${nextT} s</span>` : ""}</div>`
-    + `<div class="ip-desc">${sim.phase === "plan" ? "Draw a safe zone, place units from the build panel, then Start Battle." : "Click a unit, a person or a safe zone to see it here. Drag a box to select several."}</div>`, "#64748b");
+    + `<div class="ip-desc">${sim.phase === "plan" ? "Draw a safe zone, place units from the build panel, then Start Battle." : "Click a unit, a person or a safe zone to see it here. Drag a box to select several."}</div>`
+    + `<div class="ip-desc">Wind: ${(() => { const wd = sim.windNow(); return wd.str === 0 ? "Calm" : `${windLabel(wd)}, from the ${windFrom(wd)}`; })()}</div>`, "#64748b");
 }
 function setInfoPanel(html: string | null, accent = "#7cfc9a") {
   const box = $("infocard");
@@ -2885,6 +3013,8 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       cluster: "Strike Jet (CBU-97, 50 Bomblets)",
       tomahawk: "Destroyer (BGM-109 Tomahawk)",
       gunship: "AC-130U (25 mm, 40 mm, 105 mm; 40 s Orbit)",
+      maffs: "C-130H with MAFFS II (3,000 gal water)",
+      bucket: "UH-60 Black Hawk with Bambi Bucket (660 gal)",
     };
     const struct: Record<C.AbilityKind, string> = {
       airstrike: "Heavy (Demolishes Buildings & Roads)",
@@ -2898,6 +3028,8 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       cluster: "Light (Shreds Crowds Across 64 m)",
       tomahawk: "Total (Destroys One Spot, 14 m)",
       gunship: "Medium (Infected Only, 60 m Orbit)",
+      maffs: "None (Water: puts out ground fire, knocks building fire down)",
+      bucket: "None (Water, refilled at the nearest river)",
     };
     const spUrl = SPRITE_URL[k];
     return out(
@@ -2912,11 +3044,12 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       spec.color
     );
   }
-  if (t === "zone" || t === "gate" || t === "c4" || t === "depot" || t === "remove" || t === "pan" || t === "order" || t === "heatmap" || t === "closegates" || t === "clear") {
+  if (t === "zone" || t === "gate" || t === "c4" || t === "firecharge" || t === "depot" || t === "remove" || t === "pan" || t === "order" || t === "heatmap" || t === "closegates" || t === "clear") {
     const meta: Record<string, [string, string, string, string, SpriteKey]> = {
       zone: ["Safe Zone Perimeter", `${C.money(C.ZONE_BASE_COST)} base`, "Engineering · Quarantine Perimeter", "Click polygon corners around city blocks, then click the first corner (or press Enter) to close. Road crossings become guarded Gates; interior buildings can host Support Facilities.", "zone"],
       gate: ["Gate / Wall Toggle [{key:tool.gate}]", `${sim.gateMaxHp()} / ${sim.wallMaxHp()} HP`, "Fortification · Access Control", "Gates (blue, 3,000 HP) let fleeing civilians enter while blocking infected. Walls (white, 8,000 HP) block everyone and withstand 2.6x more punishment. Close gates once civilians are inside.", "gate"],
       c4: ["Bridge Demolition Charge", `${C.money(C.C4_COST)}`, "Combat Engineering · River Denial", "Plant charges on river bridges or buildings during planning or battle, then detonate during battle. A bridge drops into the river (Swimmer mutants still swim across). A building comes down in a controlled demolition: rubble fills its footprint and spills into the street, slowing everyone. Block a road or clear a sight line. Not on safe zone buildings or roofs you hold.", "c4"],
+      firecharge: ["Fire Charge", `${C.money(C.FIRE_CHARGE_COST)}`, "Combat Engineering · Area Denial", "Plant on a street, park or bridge while planning (or in battle), then click it in battle to light it: a 16 m pool of fire that burns about 45 s. Infected walk into it and burn; people feel the heat, back off and go around. Set a line of them across an approach and light it when the horde arrives. Not inside your safe zone. Removable with a refund while planning.", "firecharge"],
       depot: ["Fuel Depot Detonation", `${sim.depots.filter(d => !d.used).length} remaining`, "Environmental Hazard · Massive Blast", "Pre-existing industrial fuel tanks (orange triangles). Click during battle for a 22 m explosion (5,000 dmg) that levels adjacent buildings into rubble and ignites fires.", "depot"],
       remove: ["Remove / Helicopter Extraction", "100% Refund", "Logistics · Redeployment", "In Planning, removes a unit or support building immediately for a full refund. In Battle, dispatches an extraction helicopter (1.5x deploy time; Troops 10 s) to pull the unit out and refund its cost.", "remove"],
       order: ["Unit Orders", "Free", "Command & Control", "Select mobile units with Move/Aim (click, Shift-click or drag a box). Right-click: move (straight there, shooting on the way). {key:order.amove}: attack-move. {key:order.patrol}: patrol. {key:order.escort}: escort a person and their family. {key:order.stop}: stop. {key:order.standby}: stand by (hold fire). Shift queues orders.", "order"],
@@ -3164,7 +3297,7 @@ const lastShot = new WeakMap<object, number>();
 let soundSim: Sim | null = null, lastBlastT = -1, lastCivShotT = -1, ambT = 0, lastCollapsed = 0, lastFires = 0;
 const heardTransports = new WeakSet<object>(), ackedTransports = new WeakSet<object>();
 function soundEvents() {
-  if (sim !== soundSim) { soundSim = sim; lastBlastT = -1; lastCivShotT = -1; lastCollapsed = sim.buildingsCollapsed; lastFires = sim.fires.length; }
+  if (sim !== soundSim) { soundSim = sim; lastBlastT = -1; lastCivShotT = -1; lastCollapsed = sim.buildingsCollapsed; lastFires = sim.fire.lit; }
   const W = canvas.width, s = cam.scale;
   const where = (x: number, y: number): [number, number] => {
     const px = cam.x + x * s, py = cam.y + y * s;
@@ -3222,9 +3355,9 @@ function soundEvents() {
       else if (tr.kind.startsWith("helo")) snd.event("heli", pan, Math.max(0.3, near), za);
       else if (tr.kind.startsWith("c130")) snd.event("plane", pan, Math.max(0.4, near), za);
     }
-    if (sim.fires.length > lastFires) { const f = sim.fires[sim.fires.length - 1]; const [pan, near] = where(f.x, f.y); snd.event("flame", pan, near, zoomGain("event", 0, s)); }
+    if (sim.fire.lit > lastFires) { const c = sim.fire.srcs[sim.fire.srcs.length - 1]?.cells[0] ?? 0; const [pan, near] = where(c % sim.w + 0.5, ((c / sim.w) | 0) + 0.5); snd.event("flame", pan, near, zoomGain("event", 0, s)); }
   }
-  lastCollapsed = sim.buildingsCollapsed; lastFires = sim.fires.length;
+  lastCollapsed = sim.buildingsCollapsed; lastFires = sim.fire.lit;
   const now = performance.now();
   if (now - ambT > 250) { // how much horde is on screen (sampled), and how much fire
     ambT = now;
@@ -3233,7 +3366,7 @@ function soundEvents() {
     for (let k = 0; k < sim.n; k += 16) if (sim.state[k] === INF) { const x = sim.ax[k], y = sim.ay[k]; if (x > x0 && y > y0 && x < x1 && y < y1) n++; }
     const horde = (n * 16) / (600 * sim.popMul + 600) * (quiet ? 0.3 : 1);
     let fire = 0;
-    for (const f of sim.fires) { const [, near] = where(f.x, f.y); fire += near; }
+    { const g = sim.fire, step = Math.max(1, Math.ceil(g.n / 64)); for (let j = 0; j < g.n; j += step) { const c = g.list[j]; const [, near] = where(c % sim.w + 0.5, ((c / sim.w) | 0) + 0.5); fire += near * step / 25; } } // 0.69: ~25 burning cells = one old fire
     // panicked people on screen (civilians whose panic timer is running) and a lone snarl or scream up close
     let panicN = 0, nearInf = -1, nearCiv = -1;
     const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
@@ -3255,6 +3388,9 @@ function applyVolumes() {
 
 // ---------- Loop ----------
 let acc = 0, last = performance.now(), drawErrors = 0, slowWarned = 0, slowTipShown = false;
+// 0.68: sliced steps. drawMs: recent drawing time per frame (smoothed); stepMs: sim time spent on the step in progress.
+const SLICE_FRAME_MS = 14, SLICE_MIN_MS = 4, SLICE_BEHIND_MS = 20;
+let drawMs = 3, stepMs = 0;
 let frameTick = 0;
 function frame(now: number) {
   const real = Math.min(0.1, (now - last) / 1000); last = now;
@@ -3289,14 +3425,29 @@ function frame(now: number) {
     acc += real * speed;
     let n = 0;
     const f0 = performance.now();
-    while (acc >= tickDt && n++ < 8 && performance.now() - f0 < 28) { const t0 = performance.now(); sim.step(tickDt); perf.tick(performance.now() - t0); acc -= tickDt; }
+    if (C.SLICED_STEP) {
+      // 0.68: a step may spread over frames. Each frame spends what's left of a 60 fps frame after drawing on the sim
+      // and picks up where it stopped; when the clock falls behind it may take more (fps gives a little, the clock holds).
+      const until = f0 + (acc >= tickDt * 2 ? SLICE_BEHIND_MS : Math.max(SLICE_MIN_MS, SLICE_FRAME_MS - drawMs));
+      for (;;) {
+        if (sim.midStep) {
+          const t0 = performance.now(), done = sim.stepAgents(until); stepMs += performance.now() - t0;
+          if (!done) break;
+          perf.tick(stepMs); stepMs = 0; continue;
+        }
+        if (acc < tickDt || n >= 8 || sim.phase !== "battle" || performance.now() >= until) break;
+        n++; const t0 = performance.now(); sim.beginStep(tickDt); stepMs = performance.now() - t0; acc -= tickDt;
+      }
+    } else while (acc >= tickDt && n++ < 8 && performance.now() - f0 < 28) { const t0 = performance.now(); sim.step(tickDt); perf.tick(performance.now() - t0); acc -= tickDt; }
     if (acc > tickDt * 3) { acc = 0; perf.dropped++; } // can't keep up: the game slows down rather than spiral
   }
+  if (sim.midStep && (mode !== "game" || !speed || SHOTS)) sim.finishStep(); // paused or left mid-step: settle it
   const d0 = performance.now();
   try { soundEvents(); } catch { /* sound must never break the game */ }
   try { draw(now); hud(now); minimap(now); stepPings(); } catch (err) {
     if (drawErrors++ < 5) log("error", "frame-error", { stack: String((err as Error)?.stack ?? err), phase: sim.phase, t: sim.time });
   }
+  drawMs += (performance.now() - d0 - drawMs) * 0.1;
   if (mode === "game") {
     perf.frame(real * 1000);
     if (now - d0 > 100 && slowWarned++ < 20) log("warn", "slow-draw", { ms: Math.round(now - d0 + (performance.now() - now)), zoom: +cam.scale.toFixed(2) });
@@ -3685,7 +3836,7 @@ $("cmdorders").addEventListener("click", e => { // 0.51: the orders page of the 
     if (troops.length && troops.every(u => u.fort === "up")) { for (const u of troops) { const err = sim.dismount(u); if (err) say(err); } renderActions(); }
     else runIntent({ k: "arm", cmd: "fortify" });
   }
-  else if (k === "amove" || k === "patrol" || k === "escort") runIntent({ k: "arm", cmd: k });
+  else if (k === "amove" || k === "patrol" || k === "escort" || k === "wet") runIntent({ k: "arm", cmd: k });
   else if (k === "stop" || k === "standby") runIntent({ k, queue: false });
 });
 $("p-clearzone").addEventListener("click", () => { // 0.63.1: Clear Zone lives in the Esc menu (its key was too easy to press by accident)
@@ -3981,7 +4132,7 @@ async function loadBattle(n: number) {
   stack.length = 0; show(null);
   $("osm-credit").hidden = !(city?.real || customMap);
   Object.assign(perf, new Perf());
-  draft = []; pings = []; strikeStart = null; orderSel = null; nukeArm = null;
+  draft = []; pings = []; strikeStart = null; orderSel = null; nukeArm = null; dropArm = null;
   xpGiven = Number(p.xpGiven) || 0; roundShown = !!p.roundShown; tipGates = !!p.tipGates; lastWave = Number(p.lastWave) || 0; warnedWave = Number(p.warnedWave ?? -1);
   warnShown = !!p.warnShown; outbreakShown = !!p.outbreakShown; lastBreaches = Number(p.lastBreaches) || 0; lastEarned = Number(p.lastEarned) || 0;
   showRanges = save.settings.showRanges;

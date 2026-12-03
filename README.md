@@ -60,7 +60,11 @@ every release, and Settings can install updates automatically. Your save is back
 - **Supply.** Ammo is a stock in each safe zone, not endless. Engineers (real people, orange dots) carry crates to
   your units, climb closed walls to reach the ones outside and repair walls. Restock by Chinook from the Inventory
   window, or let auto-restock do it on Easy and Medium. Nobody opens a gate for supply.
-- **Achievements.** 117 of them in ten groups, earned the moment they happen during a battle. Each one says exactly
+- **Fire.** Napalm strips and Fire Charges burn what crosses them, and fire spreads through buildings and parks with the
+  wind; wide streets and water hold it. Infected walk straight in, people run from it, your troops burn too, and
+  burned-out buildings count against you. Put it out with a Fire Engine near your zone, a C-130 MAFFS water line or a
+  Black Hawk bucket; soaked ground won't catch for a while.
+- **Achievements.** 124 of them in ten groups, earned the moment they happen during a battle. Each one says exactly
   how to earn it, with a progress bar toward it. Recognition only: they unlock nothing.
 - **Codex.** The game's manual. It opens on How to Play: one full round in twelve illustrated chapters, from
   placing your first zone to the medal. Then a searchable reference for every rule, key and unit with pictures, short

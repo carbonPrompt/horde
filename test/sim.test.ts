@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { Sim, INF, SAFE_CIV, SHOT_SHELL } from "../src/sim";
 import type { Support } from "../src/sim";
-import { BUILDING, WATER } from "../src/map";
+import { BUILDING, WATER, ROAD } from "../src/map";
 import * as C from "../src/config";
 import * as Save from "../src/save";
 
@@ -107,8 +107,11 @@ test("abilities: bought with budget, fired in battle, they kill", () => {
   const ax0 = Math.max(5, Math.min(s.w - 45, x - 20)), ax1 = ax0 + 40;
   expect(s.useAbility("airstrike", ax0, y, ax1, y)).toBeNull();
   expect(s.useAbility("airstrike", x, y, x, y + 10)).not.toBeNull(); // only one bought
-  expect(s.useAbility("firebomb", x, y)).toBeNull();
-  expect(s.useAbility("para", x, y)).toBeNull();
+  expect(s.useAbility("firebomb", x, y, x + 10, y)).toBeNull();
+  // 0.70: our troops burn, so the drop goes on open road away from the napalm strip
+  let px = x, py = y;
+  for (let r = 14; r < 40 && px === x; r++) for (let a = 0; a < 16 && px === x; a++) { const cx = Math.round(x + Math.cos(a * 0.3927) * r), cy = Math.round(y + Math.sin(a * 0.3927) * r); if (cx > 2 && cy > 2 && cx < s.w - 2 && cy < s.h - 2 && s.map.tile[s.idx(cx, cy)] === ROAD && !s.fire.t[s.idx(cx, cy)]) { px = cx; py = cy; } }
+  expect(s.useAbility("para", px, py)).toBeNull();
   for (let i = 0; i < 20 * 8; i++) s.step();
   expect(s.kills).toBeGreaterThan(k0);
   expect(s.units.some(u => u.kind === "para")).toBe(true);
@@ -1730,7 +1733,7 @@ test("0.38: precise strikes are refused near the zone; the nuke and MOAB are all
   const cx = s.w / 2, cy = s.h / 4;
   for (const k of ["airstrike", "firebomb", "cluster", "barrage", "tomahawk", "moab", "nuke"] as const) s.charges[k] = 1;
   expect(s.useAbility("airstrike", cx, cy, cx + 6, cy)).toContain("Too close");
-  expect(s.useAbility("firebomb", cx + 30 + 4, cy)).toContain("Too close"); // just outside the wall
+  expect(s.useAbility("firebomb", cx + 30 + 4, cy, cx + 30 + 12, cy)).toContain("Too close"); // just outside the wall
   expect(s.useAbility("tomahawk", cx + 30 + 12, cy)).toContain("Too close"); // 24 m out: inside the 30 m big-bomb band
   expect(s.charges.airstrike + s.charges.firebomb + s.charges.tomahawk).toBe(3); // refused strikes cost nothing
   // far away is fine

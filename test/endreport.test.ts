@@ -88,3 +88,25 @@ test("0.58: a past battle's report (not live) has no Records broken section", ()
   expect(tabHtml("overview", rec({}), { broken: [], live: false })).not.toContain("Records broken");
   expect(tabHtml("overview", rec({}), { broken: [], live: true })).toContain("Records broken");
 });
+
+test("0.70: the Strikes tab shows what each strike's fire burned; the Overview counts fire's toll", () => {
+  const r = rec({});
+  r.strikes[0].burned = 345;
+  r.counters = { ...(r.counters as any), fireGutted: 410, fireCivLit: 7, fireCivShoved: 2 };
+  const st = tabHtml("strikes", r, { broken: [], live: false });
+  expect(st).toContain("Burned");
+  expect(st).toContain("345");
+  const ov = tabHtml("overview", r, { broken: [], live: false });
+  expect(ov).toContain("410");
+  expect(ov).toMatch(/9 civilians killed by fire/);
+  expect(ov).toMatch(/7 caught in it, 2 pushed in/);
+  const plain = rec({});
+  expect(tabHtml("overview", plain, { broken: [], live: false })).not.toContain("killed by fire");
+});
+
+test("0.71: the Overview counts what water did, only when it did anything", () => {
+  const r = rec({});
+  r.counters = { ...(r.counters as any), engineSoaked: 40, dropDoused: 25, waterDowned: 6, waterKilled: 1 };
+  expect(tabHtml("overview", r, { broken: [], live: false })).toContain("Water: 65 cells put out by engines and drops · 6 people knocked down by drops (1 killed)");
+  expect(tabHtml("overview", rec({}), { broken: [], live: false })).not.toContain("Water:");
+});

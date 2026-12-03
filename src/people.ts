@@ -173,6 +173,8 @@ export const EV_REFUSE = 23, EV_BROKE = 24, EV_TALKED_OUT = 25, EV_SOLO = 26;
 export const EV_SAW_TURN = 27, EV_FROZE = 28, EV_GO_BACK = 29, EV_GRIEF_STAY = 30;
 // 0.62: Battle Events (arg: the event kind index in BEV_KINDS)
 export const EV_SHELTER = 31, EV_RESCUED = 32, EV_OVERRUN = 33, EV_CREW = 34;
+// 0.70: the house they were in, or heading to, caught fire
+export const EV_HOME_BURNED = 35;
 /** 0.62: EV_SHELTER's words. arg: event kind (0 mayor, 1 class, 2 research) | 4 at home | 8 the event's lead. */
 export function shelterWords(arg: number): string {
   const kind = arg & 3, home = (arg & 4) !== 0, lead = (arg & 8) !== 0;
@@ -211,6 +213,7 @@ export function storyLine(code: number, arg: number, nameOf: (k: number) => stri
     case EV_RESCUED: return arg === 1 ? "was inside a safe zone drawn over them" : "was reached by a ground unit and led out";
     case EV_OVERRUN: return "was there when the infected broke in";
     case EV_CREW: return "stayed at the power station to keep it running";
+    case EV_HOME_BURNED: return arg === 1 ? "the building caught fire: got out" : arg === 2 ? "heard the house was burning: headed for the zone instead" : "the house caught fire: ran for it"; // 0.70.1
     case EV_SAFE: return `reached Zone ${arg + 1}`;
     case EV_LEFT_ZONE: return `left Zone ${arg + 1}`;
     case EV_EVAC: return arg === 1 ? "left on an evacuation train" : "flown out";

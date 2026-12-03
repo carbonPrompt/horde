@@ -3,9 +3,9 @@
 
 export type SpriteKey =
   | "garrison" | "sniper" | "turret" | "mortar" | "howitzer" | "himars" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper"
-  | "para" | "police" | "militia"
+  | "para" | "police" | "militia" | "fireengine"
   | "evac" | "budget" | "repair" | "radio" | "supply" | "command" | "police_b" | "militia_b"
-  | "airstrike" | "firebomb" | "supply_drop" | "barrage" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "order" | "c4" | "depot"
+  | "airstrike" | "firebomb" | "supply_drop" | "barrage" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket" | "order" | "c4" | "depot" | "firecharge"
   | "zone" | "gate" | "remove" | "pan" | "heatmap"
   | "helo_uh60" | "helo_ch47" | "c130" | "jet";
 
@@ -151,6 +151,27 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "kAAmmmmllllllllk",
       "kAamllccccccccwk",
       "kAAmlllllllllllk",
+      "kddddddddddddddk",
+      "kdkkkkdkkkkdkkkk",
+      ".kdlwk.kdlwk.kdk",
+      ".kdddk.kdddk.kdk",
+      "..kkk...kkk..kk.",
+      "................",
+      "................",
+    ],
+  },
+  fireengine: { // 0.71: a red pumper with a deck gun and a ladder
+    accent: "#ef5350", accentDark: "#b71c1c",
+    grid: [
+      "................",
+      "......kkkk......",
+      ".....kwwwwk.....",
+      "..kkkkkkkkkkkkk.",
+      ".kmmmmmmmmmmmmmk",
+      "kAAAAAAAAAAAAAAk",
+      "kAwwAAAAAAAAlAAk",
+      "kAwwAAccccccAAAk",
+      "kAAAAAAAAAAAAAAk",
       "kddddddddddddddk",
       "kdkkkkdkkkkdkkkk",
       ".kdlwk.kdlwk.kdk",
@@ -727,6 +748,48 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "................",
     ],
   },
+  bucket: { // 0.71: a helicopter with a bucket on a line
+    accent: "#81d4fa", accentDark: "#0277bd",
+    grid: [
+      "kkkkkkkkkkkkkkkk",
+      ".......kk.......",
+      "....kkkmmkkk....",
+      "...kmmmmmmmmkkkk",
+      "...kmwwmmmmmmmmk",
+      "....kkkmmkkkkkk.",
+      "......k..k......",
+      ".......kk.......",
+      ".......k........",
+      ".......k........",
+      "......kkk.......",
+      ".....kBBBk......",
+      ".....kBwBk......",
+      ".....kBBBk......",
+      "......kkk.......",
+      ".....B.B.B......",
+    ],
+  },
+  maffs: { // 0.71: a C-130 over a curtain of water
+    accent: "#4fc3f7", accentDark: "#0284c7",
+    grid: [
+      ".......kk.......",
+      "......kmmk......",
+      "kkkkkkkmmkkkkkkk",
+      "kmmmmmmmmmmmmmmk",
+      "kkkkkkkmmkkkkkkk",
+      "......kmmk......",
+      ".....kkmmkk.....",
+      "......kkkk......",
+      "..B..B..B..B..B.",
+      ".B..B..B..B..B..",
+      "..B..B..B..B..B.",
+      ".BB.BB.BB.BB.BB.",
+      "..B..B..B..B..B.",
+      ".B..B..B..B..B..",
+      "BBBBBBBBBBBBBBBB",
+      "................",
+    ],
+  },
   supply_drop: {
     accent: "#4fc3f7", accentDark: "#0284c7",
     grid: [
@@ -765,6 +828,27 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "..kkkkkkkkkkkk..",
       "................",
       "................",
+      "................",
+      "................",
+    ],
+  },
+  firecharge: { // 0.69: a fuel drum with an igniter
+    accent: "#ff6d00", accentDark: "#9a3412",
+    grid: [
+      "......kkkk......",
+      ".....krrrrk.....",
+      "....kkkkkkkk....",
+      "...kBBBBBBBBk...",
+      "...kBddddddBk...",
+      "...kBBBBBBBBk...",
+      "...kBdwwwwdBk...",
+      "...kBdwrrwdBk...",
+      "...kBdwrrwdBk...",
+      "...kBdwwwwdBk...",
+      "...kBBBBBBBBk...",
+      "...kBddddddBk...",
+      "...kBBBBBBBBk...",
+      "....kkkkkkkk....",
       "................",
       "................",
     ],

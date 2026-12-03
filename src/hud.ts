@@ -28,12 +28,19 @@ export const CMD_DESC: Record<string, string> = {
   stop: "Drop all orders and stay put.",
   standby: "Hold fire and stay put until ordered again.",
   fortify: "{key:order.fortify}, then click a roof (or right-click a roof): the squad climbs up and digs in.",
+  wet: "{key:order.wet}, then click within 50 m of the Fire Engine: it soaks the buildings there so a fire won't take them (fires in reach come first).",
   dismount: "Climb down from the roof onto the street.",
   topup: "Fly in replacements for the soldiers this squad lost.",
   target: "Change what this unit shoots first: nearest, closest to the walls, or chasers.",
   buytroops: "Fly a Troops squad into this zone.",
   buysniper: "Fly a Sniper team into this zone.",
 };
+
+/** 0.71 review I1: a water drop's zone confirm, armed as [start x, start y, end x, end y], counts only for the same run
+ *  (both ends within 4 cells). */
+export function dropArmMatches(arm: number[] | null, sx: number, sy: number, ex: number, ey: number): boolean {
+  return !!arm && Math.hypot(arm[0] - sx, arm[1] - sy) <= 4 && Math.hypot(arm[2] - ex, arm[3] - ey) <= 4;
+}
 
 /** The command card. Nothing selected: the map tools and zone commands. Units selected: their orders. A selection with
  *  nothing that takes orders (a building, an emplacement): targeting and remove/pull out. */
@@ -48,6 +55,7 @@ export function commandCard(ctx: { phase: "plan" | "battle" | "over"; orderable:
       { id: "stop", label: "Stop", key: K("order.stop") }, { id: "standby", label: "Stand by", key: K("order.standby"), on: us.every(u => u.standby) });
     const troops = us.filter(u => u.kind === "garrison" || u.kind === "sniper");
     if (troops.length) out.push({ id: "fortify", label: troops.every(u => u.fort === "up") ? "Dismount" : "Fortify", key: K("order.fortify"), on: ctx.armed === "fortify" });
+    if (us.some(u => u.kind === "fireengine")) out.push({ id: "wet", label: "Wet", key: K("order.wet"), on: ctx.armed === "wet" }); // 0.71
     if (ctx.phase === "battle" && us.some(u => u.damaged)) out.push({ id: "topup", label: "Top up", key: K("order.topup") });
   }
   out.push({ id: "target", label: "Target", key: K("order.target") });

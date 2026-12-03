@@ -24,11 +24,12 @@ const ITEMS: Record<MenuId, [string, string, string][]> = {
   units: [["garrison", "Troops", "t"], ["sniper", "Sniper", "n"], ["turret", "Turret", "u"], ["mortar", "Mortar", "r"], ["howitzer", "Howitzer", "h"],
     ["himars", "HIMARS", "i"], ["apc", "APC", "p"], ["tank", "Tank", "k"], ["gunboat", "Gunboat", "o"], ["battleship", "Battleship", "l"],
     ["apache", "Apache", "c"], ["reaper", "Reaper", "e"], ["gunship", "AC-130", "g"]],
-  actions: [["airstrike", "Airstrike", "r"], ["a10", "A-10", "h"], ["firebomb", "Firebomb", "f"], ["cluster", "Cluster", "c"], ["barrage", "Barrage", "g"],
+  actions: [["airstrike", "Airstrike", "r"], ["a10", "A-10", "h"], ["firebomb", "Napalm", "f"], ["cluster", "Cluster", "c"], ["barrage", "Barrage", "g"],
     ["tomahawk", "Tomahawk", "t"], ["moab", "MOAB", "o"], ["nuke", "Nuke", "n"], ["para", "Paradrop", "p"], ["c4", "C4", "x"],
-    ["supply_drop", "Supply Drop", "u"], ["depot", "Fuel Tank", "l"]],
+    ["supply_drop", "Supply Drop", "u"], ["depot", "Fuel Tank", "l"], ["firecharge", "Fire Charge", "i"]],
   support: [["evac", "Evac Point", "e"], ["budget", "Budget", "g"], ["repair", "Repair", "r"], ["radio", "Radio", "i"], ["supply", "Supply", "u"],
-    ["command", "Command", "c"], ["police", "Precinct", "p"], ["militia", "Armory", "o"]],
+    ["command", "Command", "c"], ["police", "Precinct", "p"], ["militia", "Armory", "o"],
+    ["fireengine", "Fire Engine", "f"], ["maffs", "MAFFS", "l"], ["bucket", "Bucket", "h"]], // 0.71: fire suppression (the Grid card's Units and Actions are full)
 };
 export const MENU_ITEMS: Record<MenuId, string[]> = { units: ITEMS.units.map(i => i[0]), actions: ITEMS.actions.map(i => i[0]), support: ITEMS.support.map(i => i[0]) };
 export const menuOfTool = (tool: string): MenuId | null => MENUS.find(m => MENU_ITEMS[m].includes(tool)) ?? null;
@@ -46,6 +47,7 @@ export const ACTIONS: readonly Action[] = [
   A("order.standby", "With units selected", "selected", "g", "Stand by"), A("order.fortify", "With units selected", "selected", "c", "Fortify / Dismount"),
   A("order.target", "With units selected", "selected", "t", "Target"), A("order.topup", "With units selected", "selected", "u", "Top up"),
   A("order.remove", "With units selected", "selected", "x", "Pull out / Remove"),
+  A("order.wet", "With units selected", "selected", "v", "Wet an area (Fire Engine)"), // 0.71
   A("tool.zone", "Nothing selected", "idle", "z", "Safe Zone"), A("tool.remove", "Nothing selected", "idle", "x", "Sell/Evac"),
   A("tool.order", "Nothing selected", "idle", "c", "Order"), A("tool.pan", "Nothing selected", "idle", "v", "Move/Aim"),
   A("tool.gate", "Nothing selected", "idle", "g", "Gate/Wall"), A("tool.recall", "Nothing selected", "idle", "q", "Recall"),
@@ -64,12 +66,13 @@ const GRID_ROWS: [string, string][] = [
   ["tool.zone", "q"], ["tool.gate", "w"], ["tool.remove", "e"], ["tool.order", "r"], ["tool.pan", "t"], ["tool.recall", "a"], ["tool.closegates", "s"], ["tool.heatmap", "f"], ["tool.inventory", "g"],
   ["menu.units", "z"], ["menu.actions", "x"], ["menu.support", "c"], // 0.63.1: no Back key on Grid (Esc), the other menus' keys switch
   ["order.amove", "q"], ["order.patrol", "w"], ["order.escort", "e"], ["order.target", "r"], ["order.topup", "t"], ["order.stop", "a"], ["order.standby", "s"], ["order.fortify", "d"], ["order.remove", "b"],
+  ["order.wet", "f"], // 0.71
 ];
 /** Each menu's items by place (GRID_ORDER index; null = a place left for another menu's key, 0.63.1). */
 const GRID_MENU: Record<MenuId, (string | null)[]> = {
   units: ["garrison", "sniper", "turret", "apc", "tank", "mortar", "howitzer", "himars", "gunboat", "battleship", "apache", null, null, "reaper", "gunship"],
-  actions: ["airstrike", "a10", "firebomb", "cluster", "barrage", "tomahawk", "moab", "nuke", "para", "c4", null, "supply_drop", null, "depot"],
-  support: ["evac", "command", "repair", "radio", "supply", "budget", "police", "militia"],
+  actions: ["airstrike", "a10", "firebomb", "cluster", "barrage", "tomahawk", "moab", "nuke", "para", "c4", null, "supply_drop", null, "depot", "firecharge"],
+  support: ["evac", "command", "repair", "radio", "supply", "budget", "police", "militia", "fireengine", "maffs", null, null, null, null, "bucket"],
 };
 const GRID_KEYS: Record<string, string | null> = Object.fromEntries([
   ...GRID_ROWS, ...["up", "left", "down", "right"].map(d => [`camera.${d}`, null] as [string, null]),

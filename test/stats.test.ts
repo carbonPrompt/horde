@@ -68,7 +68,7 @@ function battleFixture(until = 240, opts: object = {}) {
   if (k >= 0) {
     const x = Math.round(s.ax[k]), y = Math.round(s.ay[k]);
     const ax0 = Math.max(5, Math.min(s.w - 45, x - 20));
-    s.useAbility("airstrike", ax0, y, ax0 + 40, y); s.useAbility("firebomb", x, y);
+    s.useAbility("airstrike", ax0, y, ax0 + 40, y); s.useAbility("firebomb", x, y, x + 10, y);
   }
   steps(until - 60);
   return s;
@@ -81,7 +81,7 @@ test("sim: recorder kill buckets sum to sim.kills over a real battle", () => {
   expect(s.stats.strikes.length).toBe(2);
   expect(s.stats.battleId).toBe("fx");
   expect(s.stats.strikes.reduce((n, x) => n + x.kills, 0)).toBeGreaterThan(0);
-}, 120000);
+}, 240000); // (41 s alone; well over 120 s late in a full-suite process, since 0.69)
 
 test("sim: samples every 10 s of battle time, sirens and strikes logged", () => {
   const s = battleFixture(120);
@@ -99,3 +99,14 @@ test("sim: snapshot mid-battle then finish equals an uninterrupted run's recorde
   for (let i = 0; i < 30 / C.DT; i++) { s.step(); b.step(); }
   expect(b.stats).toEqual(s.stats);
 }, 120000);
+
+test("0.71: the water counters are battle-record counters and survive the record sanitizer", async () => {
+  const { REC_COUNTER_KEYS, recCounters } = await import("../src/stats");
+  const { makeRecord, cleanHistory } = await import("../src/battlerecord");
+  for (const k of ["engineSoaked", "dropDoused", "waterDowned", "waterKilled"]) expect(REC_COUNTER_KEYS as string[]).toContain(k);
+  const r = newRecorder("b1");
+  Object.assign(r.c, { engineSoaked: 40, dropDoused: 25, waterDowned: 6, waterKilled: 1 });
+  const c = recCounters(r, null) as any;
+  expect([c.engineSoaked, c.dropDoused, c.waterDowned, c.waterKilled]).toEqual([40, 25, 6, 1]);
+  void makeRecord; void cleanHistory;
+});

@@ -99,6 +99,7 @@ export interface Snapshot { version: string; savedAt: string; label: string; sim
 
 /** Freeze a battle. The Sim is copied synchronously (the game can keep running while it compresses). */
 export async function pack(version: string, label: string, sim: Sim, page: PageState): Promise<Uint8Array> {
+  sim.finishStep(); // 0.68: never freeze a step half done
   const meta = { version, savedAt: new Date().toISOString(), label };
   const raw = encode({ meta, page, sim: sim as unknown as Record<string, unknown> } as Record<string, unknown>, new Set([sim]));
   return pipe(raw, new CompressionStream("gzip"));

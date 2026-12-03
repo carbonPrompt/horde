@@ -39,7 +39,7 @@ const medalRank = (m: string | null) => (m ? C.MEDALS.length - C.MEDALS.findInde
 const medalColor = (m: string | null) => C.MEDALS.find(x => x[0] === m)?.[2] ?? "#4b5563";
 const diffName = (d: string) => (C.DIFFICULTY as Record<string, { name: string }>)[d]?.name ?? d;
 const unitName = (k: string) => (C.UNITS as Record<string, { name: string }>)[k]?.name ?? k;
-const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? k;
+const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? C.STRIKE_NAMES[k] ?? k;
 
 export function filterBattles(h: History, f: StatsFilter): BattleRecord[] {
   return h.battles.filter(b => (f.diff === "all" || b.meta.difficulty === f.diff) && (f.city === "all" || b.meta.cityId === f.city));

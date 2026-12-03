@@ -1,5 +1,5 @@
 // 0.45: StarCraft-style unit orders. Plain data on each Unit (saved with plans and snapshots); Sim.think runs them.
-export type OrderKind = "move" | "amove" | "patrol" | "escort" | "fortify";
+export type OrderKind = "move" | "amove" | "patrol" | "escort" | "fortify" | "wet"; // 0.71: wet (Fire Engine: soak an area)
 /** x, y: where it goes. Patrol: px, py is the other end. Escort: who is the person whose group it guards.
  *  0.50 Fortify: x, y is the street cell beside the building it walks to; px, py the roof cell it climbs onto. */
 export interface Order { k: OrderKind; x: number; y: number; px?: number; py?: number; who?: number }

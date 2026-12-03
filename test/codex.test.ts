@@ -368,3 +368,32 @@ test("0.65 review: the Troops buying paragraph reads as whole sentences", () => 
   expect(body).not.toMatch(/until they are down and pulls/);
   expect(body).toMatch(/A helicopter pulls them out in \d+ s when you sell them\./);
 });
+
+test("0.70: Fire covers spread, fuel and wind; Wind has its own entry, linked from Fire", () => {
+  const all = allEntries(), fire = all.find(x => x.id === "fire")!, wind = all.find(x => x.id === "wind");
+  expect(wind).toBeDefined();
+  expect(wind!.title).toBe("Wind");
+  expect(fire.updated).toBe("0.71.0"); // (0.71: suppression)
+  expect(fire.body).toMatch(/spread/i);
+  expect(fire.body).toContain("[[wind|");
+  expect(fire.body).not.toContain("fire doesn't spread");
+});
+
+test("0.70.1: Fire says a gutted building is nearly destroyed (it counts 170 of 180), and that walls don't burn", () => {
+  const fire = allEntries().find(x => x.id === "fire")!;
+  expect(fire.body).not.toContain("counts as destroyed");
+  expect(fire.body).toContain("nearly destroyed");
+  expect(fire.body).toMatch(/walls? (and gates )?(don't|never) (burn|catch)/i);
+});
+
+test("0.71: Fire Engine and Water Drops entries exist and Fire links them", () => {
+  const all = allEntries(), fire = all.find(x => x.id === "fire")!, eng = all.find(x => x.id === "fireengine"), wd = all.find(x => x.id === "waterdrops");
+  expect(eng?.title).toBe("Fire Engine"); expect(wd?.title).toBe("Water Drops");
+  expect(eng!.since).toBe("0.71.0"); expect(wd!.since).toBe("0.71.0");
+  expect(fire.updated).toBe("0.71.0");
+  expect(fire.body).toContain("[[fireengine|"); expect(fire.body).toContain("[[waterdrops|");
+  expect(fire.body).toContain("Every fire can be put out");
+  expect(wd!.body).toMatch(/confirm/i);
+  expect(wd!.body).toMatch(/knock(ed|s)? (a building fire )?down partway|only knocked down partway/i);
+  expect(eng!.body).toMatch(/Support/);
+});

@@ -12,6 +12,28 @@ const BATTLE = (s: number) => [...BASE, "battle", `advance ${s}`];
 
 export const RECIPES: Recipe[] = [
   // ---------- stills ----------
+  // 0.69: napalm laid across the street the horde comes up (x 200), south of the zone, with the horde in it
+  { ...FH, rev: 2, id: "fire-napalm-street", kind: "shot", camera: { x: 200, y: 152, scale: 6 }, crop: MAP,
+    setup: [...BASE, "ability firebomb", "battle", "advance 95", "tool firebomb", "click 191,150", "click 209,150", "advance 5", "cursor off"] },
+  // 0.69: two fire charges planted while planning on the street west of the zone (x 157), lit in battle
+  { ...FH, rev: 2, id: "fire-charge-line", kind: "shot", camera: { x: 157, y: 104, scale: 6 }, crop: MAP,
+    setup: [...BASE, "tool firecharge", "click 157,98", "click 157,110", "battle", "advance 40", "tool firecharge", "click 157,98", "click 157,110", "advance 3", "cursor off"] },
+  // 0.70: two fire charges lit in the alley inside the block south-west of the zone (x 162); 90 s later the block burns
+  { ...FH, id: "fire-spread-block", kind: "shot", camera: { x: 162, y: 151, scale: 5 }, crop: MAP,
+    setup: [...BASE, "tool firecharge", "click 162,146", "click 162,157", "battle", "advance 20", "tool firecharge", "click 162,146", "click 162,157", "advance 90", "cursor off"] },
+  // 0.70: Pike Landing in calm air: two fire charges on the 6-cell avenue west of a block (x 204-221, y 198-209); the
+  // block burns and the fire stops at the streets around it
+  { city: "pike-landing", seed: 202, startMin: 600, size: [960, 540] as [number, number], rev: 1, id: "fire-road-holds", kind: "shot", camera: { x: 212, y: 203, scale: 4.5 }, crop: MAP,
+    setup: ["zone 300,90 340,90 340,130 300,130", "place evac 320,110", "tool firecharge", "click 201,200", "click 201,207", "battle", "advance 10", "tool firecharge", "click 201,200", "click 201,207", "advance 150", "cursor off"] },
+  // 0.71: the block south-west of the zone burning (as fire-spread-block); a Fire Engine called to the street west of the
+  // zone (x 157, inside the leash) as it catches soaks the cells in reach: the near side out and tinted blue
+  { ...FH, id: "fire-engine-at-work", kind: "shot", camera: { x: 160, y: 142, scale: 5 }, crop: MAP,
+    setup: [...BASE, "tool firecharge", "click 162,146", "click 162,157", "battle", "advance 20", "tool firecharge", "click 162,146", "click 162,157", "advance 5", "tool fireengine", "click 157,134", "advance 75", "cursor off"] },
+  // 0.71: the same burning block; a MAFFS line laid across it: the strip under it wet, its buildings knocked down but some still burning
+  { ...FH, id: "maffs-line", kind: "shot", camera: { x: 162, y: 151, scale: 5 }, crop: MAP,
+    setup: [...BASE, "ability maffs", "tool firecharge", "click 162,146", "click 162,157", "battle", "advance 20", "tool firecharge", "click 162,146", "click 162,157", "advance 70", "tool maffs", "click 148,151", "click 176,151", "advance 10", "cursor off"] },
+  // 0.70: the minimap with the wind arrow and strength in its corner
+  { ...FH, id: "wind-minimap", kind: "shot", camera: { x: 191, y: 106, scale: 3 }, crop: [0, 338, 150, 178], setup: BATTLE(20) },
   // 0.65: Troops bought in battle fly straight to the click: ring, flight path, countdown
   { ...FH, id: "troops-blackhawk", kind: "shot", camera: { x: 214, y: 46, scale: 4 }, crop: MAP,
     setup: [...BATTLE(30), "tool garrison", "click 223,60", "advance 2.5", "cursor off"] },

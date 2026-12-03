@@ -179,6 +179,12 @@ export let DOWN_S = 6; // s a knocked-down person stays down (trampled to death 
 export let SHOVE = 3; // cells/s: how hard a close blast throws people away from it
 export let NOISE_HALF = 6; // s: half-life of noise that draws infected (gunfire, explosions)
 export let NOISE_MIN = 0.12; // infected follow noise above this level
+// 0.67: big hordes re-steer every 2 or 4 ticks (staggered) and walk on that heading in between; anyone lunging at a
+// person or close to a zone steers every tick. Counts are infected alive. INF_LOD 0 turns it off.
+export let INF_LOD = 1, INF_LOD_2 = 2000, INF_LOD_4 = 6000;
+/** 0.68: 1 = a sim step can spread over several frames (same results, steady frame rate); 0 = whole steps per frame. */
+export let SLICED_STEP = 1;
+export let INF_LOD_NEAR = 20; // cells from a zone (by the horde's route field) where they always steer every tick
 export let NOISE_STRAGGLER = 7; // one infected in this many ignores noise and keeps after the people
 export let FAMILY_PCT = 70; // share of people walking with family or friends (Moussaid 2010: about 70%)
 // 0.37: Population groups, accurate start grouping, and armed civilians.
@@ -282,9 +288,9 @@ export let GATE_HP = 1500; // gates let civilians in but break sooner than walls
 export let GATE_CLOSE_S = 4; // 0.30.1: seconds for a gate to close in battle (people step clear first)
 export let GATE_OPEN_S = 3; // 0.30.1: seconds for a wall section to open into a gate in battle
 
-export type UnitKind = "garrison" | "sniper" | "turret" | "mortar" | "howitzer" | "himars" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper" | "para" | "police" | "militia";
+export type UnitKind = "garrison" | "sniper" | "turret" | "mortar" | "howitzer" | "himars" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper" | "para" | "police" | "militia" | "fireengine";
 /** Units the player can build directly (paratroopers arrive by ability; police and militia spawn from support buildings). */
-export const BUILDABLE: UnitKind[] = ["garrison", "sniper", "turret", "mortar", "howitzer", "himars", "apc", "tank", "gunboat", "battleship", "apache", "reaper"];
+export const BUILDABLE: UnitKind[] = ["garrison", "sniper", "turret", "mortar", "howitzer", "himars", "apc", "tank", "gunboat", "battleship", "apache", "reaper", "fireengine"];
 
 export interface UnitSpec {
   name: string;
@@ -306,6 +312,8 @@ export interface UnitSpec {
   /** 0.65: secondary guns and close-in mounts (battleship): each mount fires on its own at infected within range,
    *  direct hits only, no minimum range. rate = shots per second per mount. */
   secondary?: { range: number; rate: number; damage: number; mounts: number };
+  /** 0.71: a water cannon instead of a gun (the Fire Engine): soaks up to cellsS burning cells a second within range cells. */
+  hose?: { range: number; cellsS: number };
   /** A second, slower gun with a small blast (APC autocannon). Fires on its own timer, uses the same ammo. */
   cannon?: { range: number; rate: number; damage: number; splash: number; maxHits: number };
   range: number; // cells, before roof bonus
@@ -378,6 +386,12 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
     rate: 0.3, damage: 900, ammo: Infinity, reloadsInZone: false, color: "#b0bec5", splash: 4, minRange: 12, maxHits: 25, salvo: 3,
     secondary: { range: 40, rate: 3, damage: 120, mounts: 8 }, // 0.65: 5-inch secondaries + close-in mounts: the kill ring
     mobile: { speed: 1.8, hp: Infinity, leash: 120, nav: "water", flee: 999 },
+  },
+  fireengine: { // 0.71: no gun; a deck gun that soaks fires near the zone (hydrants: never runs dry)
+    name: "Fire Engine", eye: 2.6, crushSlow: 0.55, foot: 3, cost: 1_500_000, deploy: 10, on: "ground", range: 0, roofBonus: 0, clawMul: 0.35,
+    rate: 0, damage: 0, ammo: Infinity, reloadsInZone: false, color: "#ef5350",
+    hose: { range: 25, cellsS: 8 },
+    mobile: { speed: 6, hp: 800, leash: 10, nav: "road", flee: 7 }, // backs off from a crowd like the APC
   },
   para: {
     name: "Paratroopers", foot: 2, cost: 0, deploy: 0, on: "any", range: 15, roofBonus: 0,
@@ -574,7 +588,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.66.1";
+export const VERSION = "0.71.1";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -695,13 +709,13 @@ export function dailyChallengeFor(dateStr = todayDateStr()): { date: string; cit
 }
 
 /** Battle abilities: bought with budget while planning (each purchase is one use), fired during the battle. */
-export type AbilityKind = "airstrike" | "firebomb" | "para" | "supply_drop" | "barrage" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship";
+export type AbilityKind = "airstrike" | "firebomb" | "para" | "supply_drop" | "barrage" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket";
 export interface AbilitySpec { name: string; cost: number; max: number; delay: number; color: string; hint: string } // max: available per battle (real-world stockpiles)
 export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
   airstrike: { name: "Airstrike", cost: 1_200_000, max: 12, delay: 3, color: "#ff5252",
     hint: "Click where the run starts, then where it ends. An F-15E Strike Eagle drops a stick of bombs 3 s later, demolishing buildings and cratering streets. Hurts civilians too." },
-  firebomb: { name: "Firebomb", cost: 600_000, max: 6, delay: 1.5, color: "#ff9100",
-    hint: "Click a spot. A strike jet drops incendiary canisters that burn for 12 s and scorch terrain. Parks burn wider. Hurts civilians too." },
+  firebomb: { name: "Napalm", cost: 600_000, max: 6, delay: 1.5, color: "#ff9100", // 0.69: the Firebomb restyled (id kept for saves)
+    hint: "Click where the run starts, then where it ends. A strike jet lays a strip of napalm that burns about 30 s. Infected walk into it and burn; people run from it and go around. Hurts civilians caught under it." },
   para: { name: "Paratroopers", cost: 2_400_000, max: 10, delay: 3, color: "#a5d6a7", // 0.53: elite, quick to deploy (4 -> 3 s)
     hint: "Click a street or roof. A C-130J Hercules flies over and drops an elite airborne squad on parachutes 3 s later, with a grenadier. Up to 6 squads can be deployed at a time." },
   supply_drop: { name: "Supply Drop", cost: 500_000, max: 8, delay: 3.5, color: "#4fc3f7",
@@ -710,6 +724,10 @@ export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
     hint: "Click a spot. An off-map howitzer battery fires a 16-shell fire mission over 5 s into a 56 m circle, 6 s after the call. Craters streets, collapses buildings. Hurts civilians too." },
   moab: { name: "MOAB", cost: 2_500_000, max: 2, delay: 8, color: "#ffcc80",
     hint: "Click a spot. An MC-130 drops a GBU-43 MOAB 8 s later: a 56 m blast that kills everything in it, civilians included, flattens buildings and batters walls." },
+  maffs: { name: "MAFFS Water Drop", cost: 900_000, max: 4, delay: 5, color: "#4fc3f7", // 0.71
+    hint: "Click where the run starts, then where it ends. A C-130 with a MAFFS tank lays a long line of water 5 s later: it puts out park and street fires and wets the line so it won't catch for 2 minutes. Building fires are only knocked down partway. Over your zone it asks you to confirm: people under it are knocked down, a few may die." },
+  bucket: { name: "Black Hawk Bucket", cost: 700_000, max: 6, delay: 6, color: "#81d4fa", // 0.71
+    hint: "Click a fire. A UH-60 Black Hawk with a water bucket drops on it 6 s later, then keeps working for 2.5 minutes: it refills at the nearest water (the river, or far off at the edge of town if there is none) and drops on the burning cell nearest your spot each time. It leaves when nothing burns there. Building fires are only knocked down partway; over your zone it asks you to confirm." },
   a10: { name: "A-10 Strafing Run", cost: 400_000, max: 6, delay: 3, color: "#90a4ae",
     hint: "Click where the run starts, then where it ends. An A-10 Thunderbolt II rakes the line with its 30 mm GAU-8 cannon 3 s later: a narrow, deadly path that barely scratches buildings. Hurts civilians on the line." },
   cluster: { name: "Cluster Bomb", cost: 1_100_000, max: 8, delay: 4, color: "#ffab91",
@@ -738,6 +756,48 @@ export let GUNSHIP_REFUEL_S = 45; // 0.32: after each 40 s on station it flies o
 export let AIRSTRIKE_LEN = 70; // cells, longest run
 export let AIRSTRIKE_RADIUS = 3.5;
 export let FIRE_RADIUS = 5, FIRE_RADIUS_PARK = 8, FIRE_S = 12, FIRE_DPS = 160;
+/** 0.69 fire grid: burn time is kept in FIRE_Q-second quanta (a byte; 0.70: 1 s quanta, up to ~4 min); burn decays every
+ *  FIRE_TICK_S. An infected that walks out of fire burns on for AFTERBURN_S at AFTERBURN_DPS. People feel fire FIRE_FEAR cells off. */
+export let FIRE_Q = 1, FIRE_TICK_S = 1, AFTERBURN_S = 2, AFTERBURN_DPS = 60, FIRE_FEAR = 8;
+/** 0.70 spread: every FIRE_SPREAD_S each burning cell with fuel makes FIRE_SPREAD_TRIES tries at a cell within its reach
+ *  (FIRE_REACH_* cells, stretched downwind by FIRE_WIND_REACH_* for light/strong wind); a try lights a fuel cell with
+ *  chance FIRE_IGNITE_* (FIRE_UPWIND_MUL of that against the wind). Past FIRE_CELLS_CAP burning cells the chance falls
+ *  with (cap / burning)^2: spread slows, the player's own fires always light. */
+export let FIRE_SPREAD_S = 0.5, FIRE_SPREAD_TRIES = 2, FIRE_CELLS_CAP = 12000;
+export let FIRE_REACH_PARK = 1.6, FIRE_REACH_BLD = 2.4, FIRE_WIND_REACH_LIGHT = 0.8, FIRE_WIND_REACH_STRONG = 1.8;
+export let FIRE_IGNITE_PARK = 0.5, FIRE_IGNITE_BLD = 0.12, FIRE_UPWIND_MUL = 0.25;
+/** 0.70: burn time of a cell lit by spread or a strike: parks FIRE_PARK_S, buildings FIRE_BLD_S + FIRE_BLD_PER_FLOOR_S a floor. */
+export let FIRE_PARK_S = 20, FIRE_BLD_S = 120, FIRE_BLD_PER_FLOOR_S = 15;
+/** 0.70 wind: rolled from the seed; every WIND_SHIFT_S it turns up to WIND_TURN_MAX radians and may change strength. */
+export let WIND_SHIFT_S = 180, WIND_TURN_MAX = 0.785, WIND_STR_CHANGE_P = 0.3;
+/** 0.70: damage a burned-out building cell is left with (gutted: counts nearly whole in the city score, never collapses);
+ *  the civilians' field rebuilds at most every FIRE_CIV_REBUILD_S while fire keeps changing. */
+export let FIRE_GUT_DMG = 170, FIRE_CIV_REBUILD_S = 2;
+/** 0.71 water: how long cells stay wet after an engine sprays them / after a drop; damage to a building cell put out before it burned out. */
+export let WET_SPRAY_S = 90, WET_DROP_S = 120, FIRE_SCORCH_DMG = 60;
+/** 0.71 Fire Engine: hose reach, cells soaked a second, burn seconds one soak takes off, how far outside a zone it may go. */
+export let ENGINE_RANGE_M = 50, ENGINE_CELLS_S = 8, ENGINE_KNOCK_S = 25, FIRE_ENGINE_LEASH_M = 20;
+/** 0.71 water drops: the MAFFS line (cells), burn seconds a drop takes off a building cell (ground fire goes out),
+ *  people under a drop: seconds knocked down and the chance one dies. */
+export let MAFFS_LEN_MAX = 60, MAFFS_W = 8, MAFFS_BLD_KNOCK_S = 40, WATER_KNOCK_DOWN_S = 4, WATER_DEATH_P = 0.02;
+/** 0.71 Black Hawk bucket: drop radius (cells), how far from the picked point later drops look for fire (cells), time on
+ *  station, flight speed (cells/s), dip time. */
+export let BUCKET_R = 3, BUCKET_PICK_R = 15, BUCKET_STATION_S = 150, BUCKET_SPEED = 35, BUCKET_FILL_S = 6;
+/** 0.70: our troops burn. A soldier in fire loses FIRE_SOLDIER_DPS (SOLDIER_HP 100: about 2.5 s); a vehicle or
+ *  emplacement only after FIRE_VEH_DELAY_S in fire, then FIRE_VEH_HP_PER_S of its hp a second. */
+export let FIRE_SOLDIER_DPS = 40, FIRE_VEH_DELAY_S = 4, FIRE_VEH_HP_PER_S = 0.03;
+/** 0.70: weapons that start fires. The nuke lights NUKE_IGNITE_IN of the fuel inside its blast and a ring out to
+ *  NUKE_IGNITE_R_MUL x its radius (NUKE_IGNITE_RING at the blast edge, falling to 0); the MOAB and Tomahawk make
+ *  BLAST_IGNITE_N tries (the MOAB 4x); a bomb, shell, bomblet or 30 mm burst starts one with chance *_P on fuel. */
+export let NUKE_IGNITE_IN = 0.6, NUKE_IGNITE_R_MUL = 1.5, NUKE_IGNITE_RING = 0.35, BLAST_IGNITE_N = 3;
+export let BOMB_IGNITE_P = 0.15, SPARK_SHELL_P = 0.06, SPARK_CLUSTER_P = 0.02, SPARK_A10_P = 0.01;
+export let FIRE_ROUTES_PER_STEP = 3; // 0.69: blocks a step works out a way around active fire for (people who feel its heat ask)
+/** 0.69 Napalm (the Firebomb restyled): a strip up to NAPALM_LEN_MAX cells long and NAPALM_W wide, burning NAPALM_S. */
+export let NAPALM_LEN_MAX = 30, NAPALM_W = 5, NAPALM_S = 30;
+/** 0.69 Fire Charge: planted like C4, lit on command: a FIRE_CHARGE_R disc burning FIRE_CHARGE_S. */
+export let FIRE_CHARGE_R = 4, FIRE_CHARGE_S = 45, FIRE_CHARGE_COST = 250_000;
+/** 0.69: strike kinds that aren't abilities, by their display name (stats page, end report). */
+export const STRIKE_NAMES: Record<string, string> = { firecharge: "Fire Charge" };
 export let SUPPLY_DROP_RADIUS = 35; // cells (70 m)
 export let SUPPLY_DROP_WALL_HP = 2500;
 export let SUPPLY_CRATE_S = 45;
@@ -843,6 +903,14 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     structDmg: "Heavy (demolishes buildings into rubble, deep craters)",
     desc: "Long-range 155mm artillery battery spanning 260 m. Obliterates distant horde columns, shears floors off buildings, and turns city blocks into rubble.",
     specials: ["8.0 m blast radius (up to 30 infected per shell)", "Demolishes outside buildings into walkable rubble", "Minimum range 40 m; safe-zone fire-control lock"],
+  },
+  fireengine: {
+    role: "Fire Engine Company",
+    transport: "Driven in from the nearest station (10 s)",
+    vehicle: "ground",
+    structDmg: "None (water)",
+    desc: "A pumper with a deck gun. It works only in and near the safe zone (fire crews won't drive into the horde): it soaks every fire within 50 m on its own, cells inside the zone first, and can wet an area ahead of a fire to make a firebreak. It has no gun; infected tear at it like any vehicle.",
+    specials: ["Puts out fires within 50 m, the zone first", "Wet order: soak buildings ahead of a fire", "Hydrants: never runs dry", "Only inside a zone or within 20 m of it"],
   },
   apc: {
     role: "Mechanized Infantry Carrier",
@@ -1130,6 +1198,11 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   SHOVE: [() => SHOVE, v => { SHOVE = v; }],
   NOISE_HALF: [() => NOISE_HALF, v => { NOISE_HALF = v; }],
   NOISE_MIN: [() => NOISE_MIN, v => { NOISE_MIN = v; }],
+  INF_LOD: [() => INF_LOD, v => { INF_LOD = v; }],
+  INF_LOD_2: [() => INF_LOD_2, v => { INF_LOD_2 = v; }],
+  INF_LOD_4: [() => INF_LOD_4, v => { INF_LOD_4 = v; }],
+  SLICED_STEP: [() => SLICED_STEP, v => { SLICED_STEP = v; }],
+  INF_LOD_NEAR: [() => INF_LOD_NEAR, v => { INF_LOD_NEAR = v; }],
   NOISE_STRAGGLER: [() => NOISE_STRAGGLER, v => { NOISE_STRAGGLER = v; }],
   FAMILY_PCT: [() => FAMILY_PCT, v => { FAMILY_PCT = v; }],
   HOUSEHOLD_SHARE: [() => HOUSEHOLD_SHARE, v => { HOUSEHOLD_SHARE = v; }],
@@ -1329,6 +1402,57 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   FIRE_RADIUS_PARK: [() => FIRE_RADIUS_PARK, v => { FIRE_RADIUS_PARK = v; }],
   FIRE_S: [() => FIRE_S, v => { FIRE_S = v; }],
   FIRE_DPS: [() => FIRE_DPS, v => { FIRE_DPS = v; }],
+  FIRE_Q: [() => FIRE_Q, v => { FIRE_Q = v; }],
+  FIRE_TICK_S: [() => FIRE_TICK_S, v => { FIRE_TICK_S = v; }],
+  AFTERBURN_S: [() => AFTERBURN_S, v => { AFTERBURN_S = v; }],
+  AFTERBURN_DPS: [() => AFTERBURN_DPS, v => { AFTERBURN_DPS = v; }],
+  FIRE_FEAR: [() => FIRE_FEAR, v => { FIRE_FEAR = v; }],
+  FIRE_ROUTES_PER_STEP: [() => FIRE_ROUTES_PER_STEP, v => { FIRE_ROUTES_PER_STEP = v; }],
+  FIRE_SPREAD_S: [() => FIRE_SPREAD_S, v => { FIRE_SPREAD_S = v; }],
+  FIRE_SPREAD_TRIES: [() => FIRE_SPREAD_TRIES, v => { FIRE_SPREAD_TRIES = v; }],
+  FIRE_CELLS_CAP: [() => FIRE_CELLS_CAP, v => { FIRE_CELLS_CAP = v; }],
+  FIRE_REACH_PARK: [() => FIRE_REACH_PARK, v => { FIRE_REACH_PARK = v; }],
+  FIRE_REACH_BLD: [() => FIRE_REACH_BLD, v => { FIRE_REACH_BLD = v; }],
+  FIRE_WIND_REACH_LIGHT: [() => FIRE_WIND_REACH_LIGHT, v => { FIRE_WIND_REACH_LIGHT = v; }],
+  FIRE_WIND_REACH_STRONG: [() => FIRE_WIND_REACH_STRONG, v => { FIRE_WIND_REACH_STRONG = v; }],
+  FIRE_IGNITE_PARK: [() => FIRE_IGNITE_PARK, v => { FIRE_IGNITE_PARK = v; }],
+  FIRE_IGNITE_BLD: [() => FIRE_IGNITE_BLD, v => { FIRE_IGNITE_BLD = v; }],
+  FIRE_UPWIND_MUL: [() => FIRE_UPWIND_MUL, v => { FIRE_UPWIND_MUL = v; }],
+  FIRE_PARK_S: [() => FIRE_PARK_S, v => { FIRE_PARK_S = v; }],
+  FIRE_BLD_S: [() => FIRE_BLD_S, v => { FIRE_BLD_S = v; }],
+  FIRE_BLD_PER_FLOOR_S: [() => FIRE_BLD_PER_FLOOR_S, v => { FIRE_BLD_PER_FLOOR_S = v; }],
+  WIND_SHIFT_S: [() => WIND_SHIFT_S, v => { WIND_SHIFT_S = v; }],
+  WIND_TURN_MAX: [() => WIND_TURN_MAX, v => { WIND_TURN_MAX = v; }],
+  WIND_STR_CHANGE_P: [() => WIND_STR_CHANGE_P, v => { WIND_STR_CHANGE_P = v; }],
+  FIRE_GUT_DMG: [() => FIRE_GUT_DMG, v => { FIRE_GUT_DMG = v; }],
+  WET_SPRAY_S: [() => WET_SPRAY_S, v => { WET_SPRAY_S = v; }], WET_DROP_S: [() => WET_DROP_S, v => { WET_DROP_S = v; }],
+  FIRE_SCORCH_DMG: [() => FIRE_SCORCH_DMG, v => { FIRE_SCORCH_DMG = v; }],
+  ENGINE_RANGE_M: [() => ENGINE_RANGE_M, v => { ENGINE_RANGE_M = v; }], ENGINE_CELLS_S: [() => ENGINE_CELLS_S, v => { ENGINE_CELLS_S = v; }],
+  ENGINE_KNOCK_S: [() => ENGINE_KNOCK_S, v => { ENGINE_KNOCK_S = v; }],
+  MAFFS_LEN_MAX: [() => MAFFS_LEN_MAX, v => { MAFFS_LEN_MAX = v; }], MAFFS_W: [() => MAFFS_W, v => { MAFFS_W = v; }],
+  MAFFS_BLD_KNOCK_S: [() => MAFFS_BLD_KNOCK_S, v => { MAFFS_BLD_KNOCK_S = v; }], WATER_KNOCK_DOWN_S: [() => WATER_KNOCK_DOWN_S, v => { WATER_KNOCK_DOWN_S = v; }],
+  WATER_DEATH_P: [() => WATER_DEATH_P, v => { WATER_DEATH_P = v; }],
+  BUCKET_R: [() => BUCKET_R, v => { BUCKET_R = v; }], BUCKET_PICK_R: [() => BUCKET_PICK_R, v => { BUCKET_PICK_R = v; }],
+  BUCKET_STATION_S: [() => BUCKET_STATION_S, v => { BUCKET_STATION_S = v; }], BUCKET_SPEED: [() => BUCKET_SPEED, v => { BUCKET_SPEED = v; }],
+  BUCKET_FILL_S: [() => BUCKET_FILL_S, v => { BUCKET_FILL_S = v; }], FIRE_ENGINE_LEASH_M: [() => FIRE_ENGINE_LEASH_M, v => { FIRE_ENGINE_LEASH_M = v; }],
+  FIRE_CIV_REBUILD_S: [() => FIRE_CIV_REBUILD_S, v => { FIRE_CIV_REBUILD_S = v; }],
+  FIRE_SOLDIER_DPS: [() => FIRE_SOLDIER_DPS, v => { FIRE_SOLDIER_DPS = v; }],
+  FIRE_VEH_DELAY_S: [() => FIRE_VEH_DELAY_S, v => { FIRE_VEH_DELAY_S = v; }],
+  FIRE_VEH_HP_PER_S: [() => FIRE_VEH_HP_PER_S, v => { FIRE_VEH_HP_PER_S = v; }],
+  NUKE_IGNITE_IN: [() => NUKE_IGNITE_IN, v => { NUKE_IGNITE_IN = v; }],
+  NUKE_IGNITE_R_MUL: [() => NUKE_IGNITE_R_MUL, v => { NUKE_IGNITE_R_MUL = v; }],
+  NUKE_IGNITE_RING: [() => NUKE_IGNITE_RING, v => { NUKE_IGNITE_RING = v; }],
+  BLAST_IGNITE_N: [() => BLAST_IGNITE_N, v => { BLAST_IGNITE_N = v; }],
+  BOMB_IGNITE_P: [() => BOMB_IGNITE_P, v => { BOMB_IGNITE_P = v; }],
+  SPARK_SHELL_P: [() => SPARK_SHELL_P, v => { SPARK_SHELL_P = v; }],
+  SPARK_CLUSTER_P: [() => SPARK_CLUSTER_P, v => { SPARK_CLUSTER_P = v; }],
+  SPARK_A10_P: [() => SPARK_A10_P, v => { SPARK_A10_P = v; }],
+  NAPALM_LEN_MAX: [() => NAPALM_LEN_MAX, v => { NAPALM_LEN_MAX = v; }],
+  NAPALM_W: [() => NAPALM_W, v => { NAPALM_W = v; }],
+  NAPALM_S: [() => NAPALM_S, v => { NAPALM_S = v; }],
+  FIRE_CHARGE_R: [() => FIRE_CHARGE_R, v => { FIRE_CHARGE_R = v; }],
+  FIRE_CHARGE_S: [() => FIRE_CHARGE_S, v => { FIRE_CHARGE_S = v; }],
+  FIRE_CHARGE_COST: [() => FIRE_CHARGE_COST, v => { FIRE_CHARGE_COST = v; }],
   SUPPLY_DROP_RADIUS: [() => SUPPLY_DROP_RADIUS, v => { SUPPLY_DROP_RADIUS = v; }],
   SUPPLY_DROP_WALL_HP: [() => SUPPLY_DROP_WALL_HP, v => { SUPPLY_DROP_WALL_HP = v; }],
   SUPPLY_CRATE_S: [() => SUPPLY_CRATE_S, v => { SUPPLY_CRATE_S = v; }],

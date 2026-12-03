@@ -17,7 +17,7 @@ test("grid defaults follow the design tables", () => {
   };
   const items: [string, string][] = [["garrison", "q"], ["sniper", "w"], ["turret", "e"], ["apc", "r"], ["tank", "t"], ["mortar", "a"], ["howitzer", "s"], ["himars", "d"], ["gunboat", "f"], ["battleship", "g"],
     ["apache", "z"], ["reaper", "v"], ["gunship", "b"], ["airstrike", "q"], ["a10", "w"], ["firebomb", "e"], ["cluster", "r"], ["barrage", "t"], ["tomahawk", "a"], ["moab", "s"], ["nuke", "d"],
-    ["para", "f"], ["c4", "g"], ["supply_drop", "x"], ["depot", "v"], ["evac", "q"], ["command", "w"], ["repair", "e"], ["radio", "r"], ["supply", "t"], ["budget", "a"], ["police", "s"], ["militia", "d"]];
+    ["para", "f"], ["c4", "g"], ["supply_drop", "x"], ["depot", "v"], ["firecharge", "b"], ["evac", "q"], ["command", "w"], ["repair", "e"], ["radio", "r"], ["supply", "t"], ["budget", "a"], ["police", "s"], ["militia", "d"]];
   for (const [t, k] of items) want[`build.${t}`] = k;
   for (const [id, k] of Object.entries(want)) expect([id, g[id]]).toEqual([id, k]);
 });
@@ -111,10 +111,9 @@ test("I3: a menu kept open with Shift survives a click on the map; a plain one l
   expect(main).toContain("menuAfterMapClick(armedMenu, menuKept)");
 });
 test("M1: grid: an empty place in an open menu does nothing and keeps the menu", () => {
-  expect(menuStep("support", "f", no, G(), "grid")).toEqual({ armed: "support", passThrough: false });
-  expect(menuStep("support", "v", no, G(), "grid")).toEqual({ armed: "support", passThrough: false });
+  expect(menuStep("support", "v", no, G(), "grid")).toEqual({ armed: "support", passThrough: false }); // (0.71: F, G, B are the water tools now)
   expect(menuStep("support", "j", no, G(), "grid")).toEqual({ armed: null, passThrough: true }); // off the grid: as before
-  expect(menuStep("support", "f", no, presetDefaults("wasd"), "wasd")).toEqual({ armed: null, passThrough: true }); // WASD unchanged
+  expect(menuStep("support", "k", no, presetDefaults("wasd"), "wasd")).toEqual({ armed: null, passThrough: true }); // WASD unchanged (0.71: F is the Fire Engine there)
 });
 test("M2: a brand-new save never gets the 'switch back' note", () => {
   expect(defaults().settings.gridNoteSeen).toBe(true);
@@ -147,4 +146,41 @@ test("0.63.1: Clear Zone has no key and no card button; it lives in the Esc menu
   const tools = /<div id="cmdtools">([\s\S]*?)<\/div>\s*<div id="cmdorders"/.exec(html)![1];
   expect(tools).not.toContain('id="clear"');
   expect(html).toContain('id="p-clearzone"');
+});
+
+test("0.71: Fire Engine, MAFFS and Bucket sit in Support with keys in both presets; the Wet order has a key", async () => {
+  const { MENU_ITEMS } = await import("../src/keymap");
+  for (const t of ["fireengine", "maffs", "bucket"]) expect(MENU_ITEMS.support).toContain(t);
+  const g = G(), w = presetDefaults("wasd");
+  expect([g["build.fireengine"], g["build.maffs"], g["build.bucket"]]).toEqual(["f", "g", "b"]);
+  expect([w["build.fireengine"], w["build.maffs"], w["build.bucket"]]).toEqual(["f", "l", "h"]);
+  expect(g["order.wet"]).toBe("f"); expect(w["order.wet"]).toBe("v");
+  expect(actionFor("v", "selected")).toBe("order.wet");
+});
+
+test("0.71: the command card offers Wet only when a Fire Engine is selected; the key arms it", async () => {
+  const { commandCard } = await import("../src/hud");
+  const { keyIntent } = await import("../src/input");
+  const card = (kind: string) => commandCard({ phase: "battle", orderable: [{ kind }], anySelected: true, armed: null, tool: "pan" }).map(b => b.id);
+  expect(card("fireengine")).toContain("wet");
+  expect(card("apc")).not.toContain("wet");
+  expect(keyIntent("v", { shift: false, ctrl: false, alt: false }, true)).toEqual({ k: "arm", cmd: "wet" });
+});
+
+test("0.71: every build-menu item has its tile (and its cost or count field) in index.html", async () => {
+  const { MENU_ITEMS } = await import("../src/keymap");
+  const html = await Bun.file(new URL("../index.html", import.meta.url)).text();
+  for (const t of Object.values(MENU_ITEMS).flat()) {
+    expect([t, html.includes(`data-tool="${t}"`)]).toEqual([t, true]);
+    expect([t, html.includes(`id="cost-${t}"`) || html.includes(`id="n-${t}"`)]).toEqual([t, true]);
+  }
+});
+
+test("0.71 review I1: a drop's zone confirm only fires on the same run (both ends), never one armed for another start", async () => {
+  const { dropArmMatches } = await import("../src/hud");
+  const arm = [10, 10, 40, 10]; // start, end
+  expect(dropArmMatches(arm, 10, 10, 41, 11)).toBe(true);
+  expect(dropArmMatches(arm, 25, 30, 40, 10)).toBe(false); // a new start, the old end: ask again
+  expect(dropArmMatches(arm, 10, 10, 60, 10)).toBe(false);
+  expect(dropArmMatches(null, 10, 10, 40, 10)).toBe(false);
 });

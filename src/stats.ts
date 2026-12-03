@@ -15,7 +15,7 @@ export const SE_SIRENS = 1, SE_HORDE = 2, SE_BREACH = 3, SE_GATE_TO_WALL = 4, SE
   SE_EVENT_START = 20, SE_EVENT_WON = 21, SE_EVENT_LOST = 22; // 0.62 Battle Events (a: kind index)
 export type OtherKill = "guard" | "civilian" | "train" | "bridge" | "demolition" | "env";
 export const OTHER_KILLS: OtherKill[] = ["guard", "civilian", "train", "bridge", "demolition", "env"];
-export interface StrikeRec { kind: string; t: number; x: number; y: number; kills: number; civ: number; dropKills?: number } // 0.59 dropKills: a paratrooper drop's squads' kills (also counted on their units)
+export interface StrikeRec { kind: string; t: number; x: number; y: number; kills: number; civ: number; dropKills?: number; burned?: number } // 0.59 dropKills: a paratrooper drop's squads' kills (also counted on their units)
 export interface UnitRec { kind: string; label: string; placedT: number; kills: number; lostT: number; dryS?: number } // lostT -1 = alive; 0.60 dryS: seconds out of ammo
 export interface Recorder {
   battleId: string; nextT: number;
@@ -25,7 +25,7 @@ export interface Recorder {
   other: Record<OtherKill, number>;
   c: { maxZone: number; best60: number; longShot: number; swimmers: number; guardKills: number; crushedByVehicles: number;
     grenadierKills: number; fortifies: number; topUps: number; repairs: number; talkedOut: number;
-    strikeKinds: Record<string, number>; crates?: number; engineersLost?: number; supplySpent?: number }; // 0.60: crates delivered by engineers, engineers lost
+    strikeKinds: Record<string, number>; crates?: number; engineersLost?: number; supplySpent?: number; fireCivLit?: number; fireCivShoved?: number; fireGutted?: number; engineSoaked?: number; dropDoused?: number; waterDowned?: number; waterKilled?: number }; // 0.71: water // 0.70: civilians killed by fire landing on them / pushed into it; building cells burned out // 0.60: crates delivered by engineers, engineers lost
   win: number[]; // kill times inside the rolling 60 s window
   flags?: { dev: boolean; modded: boolean }; // set by the page at Start Battle; dev sticks once switched on
   earned?: string[]; // 0.59: achievement ids earned in this battle (a snapshot carries them)
@@ -111,9 +111,11 @@ export interface RecCounters {
   talkedOut: number; longShot: number; best60: number; maxZone: number;
   gatesToWall: number; demolitions: number; lockdown: number; saved5: number; infectedLeft: number; // lockdown 0/1
   crates: number; supplySpent: number; engineersLost: number; chinooks: number; waveOffs: number; // 0.60
+  fireCivLit: number; fireCivShoved: number; fireGutted: number; // 0.70
+  engineSoaked: number; dropDoused: number; waterDowned: number; waterKilled: number; // 0.71
 }
 export const REC_COUNTER_KEYS: (keyof RecCounters)[] = ["swimmers", "guardKills", "crushedByVehicles", "grenadierKills", "fortifies", "topUps", "repairs",
-  "talkedOut", "longShot", "best60", "maxZone", "gatesToWall", "demolitions", "lockdown", "saved5", "infectedLeft", "crates", "supplySpent", "engineersLost", "chinooks", "waveOffs"];
+  "talkedOut", "longShot", "best60", "maxZone", "gatesToWall", "demolitions", "lockdown", "saved5", "infectedLeft", "crates", "supplySpent", "engineersLost", "chinooks", "waveOffs", "fireCivLit", "fireCivShoved", "fireGutted", "engineSoaked", "dropDoused", "waterDowned", "waterKilled"];
 export const LOCKDOWN_MIN_S = 300, QUICK_EXIT_S = 300;
 
 export function recCounters(r: Recorder, roundAt: number | null): RecCounters {
@@ -136,5 +138,6 @@ export function recCounters(r: Recorder, roundAt: number | null): RecCounters {
   return { swimmers: c.swimmers, guardKills: c.guardKills, crushedByVehicles: c.crushedByVehicles, grenadierKills: c.grenadierKills, fortifies: c.fortifies,
     topUps: c.topUps, repairs: c.repairs, talkedOut: c.talkedOut, longShot: Math.round(c.longShot), best60: c.best60, maxZone: c.maxZone,
     gatesToWall, demolitions, lockdown, saved5, infectedLeft: inf.length ? inf[inf.length - 1] : 0,
-    crates: c.crates ?? 0, supplySpent: c.supplySpent ?? 0, engineersLost: c.engineersLost ?? 0, chinooks, waveOffs };
+    crates: c.crates ?? 0, supplySpent: c.supplySpent ?? 0, engineersLost: c.engineersLost ?? 0, chinooks, waveOffs, fireCivLit: c.fireCivLit ?? 0, fireCivShoved: c.fireCivShoved ?? 0, fireGutted: c.fireGutted ?? 0,
+    engineSoaked: c.engineSoaked ?? 0, dropDoused: c.dropDoused ?? 0, waterDowned: c.waterDowned ?? 0, waterKilled: c.waterKilled ?? 0 };
 }

@@ -457,3 +457,19 @@ test("0.65: a ground squad with infected at its soldiers is marked under attack 
   expect(u.hitT).toBeDefined();
   expect(s.time - u.hitT!).toBeLessThan(1.1);
 }, 60000);
+
+// ---- 0.70.1: fire and Troops
+test("0.70.1: Troops can't be put on a burning street, and the message says street", () => {
+  const s = mk(), [x, y] = zoneStreet(s), [rx, ry] = zoneRoof(s);
+  s.dev.unlimitedMoney = true; battle(s);
+  s.lightFire(Int32Array.of(s.idx(x, y), s.idx(rx, ry)), 60, "napalm", -1);
+  expect(s.place("garrison", x, y)).toBe("That street is on fire.");
+  expect(s.place("garrison", rx, ry)).toBe("That roof is on fire.");
+});
+
+test("0.70.1: a fortify order onto a burning roof is refused", () => {
+  const s = mk(), u = groundTroops(s); battle(s);
+  const [rx, ry] = roofNear(s, u.x, u.y, 10);
+  s.lightFire(Int32Array.of(s.idx(rx, ry)), 60, "napalm", -1);
+  expect(s.issue(u, { k: "fortify", x: rx, y: ry }, false)).toBe("That roof is on fire.");
+});

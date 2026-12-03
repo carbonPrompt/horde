@@ -4,7 +4,7 @@
 import type { Sim } from "./sim";
 import { SAFE_CIV } from "./sim";
 import { hash32, personOf, clockMin, formatClock, EV_EVAC, EV_TURNED, EV_CRUSHED, EV_KILLED_BY_US, EV_FRIENDLY_FIRE, EV_DIED,
-  EV_GO_BACK, EV_SAW_TURN, EV_REFUSE, EV_TALKED_OUT, EV_BROKE, EV_FETCH, EV_COLLECTED, EV_SOLO, EV_HOME_WAIT, EV_ZONE_WAIT,
+  EV_GO_BACK, EV_SAW_TURN, EV_REFUSE, EV_TALKED_OUT, EV_BROKE, EV_HOME_BURNED, EV_FETCH, EV_COLLECTED, EV_SOLO, EV_HOME_WAIT, EV_ZONE_WAIT,
   EV_SAFE, EV_CLASS, FATE_EVAC, FATE_KILLED_BY_US, PL_HOME, PL_WORK, PL_SCHOOL, PLACE_WORDS, isEnding, EV_SHELTER, EV_RESCUED, EV_OVERRUN, EV_CREW, shelterWords } from "./people";
 import type { Places } from "./places";
 
@@ -118,7 +118,7 @@ export function buildTownReport(inp: TownInput, seed: number): TownReport {
       const r0 = ref[0], code = refuser[r0];
       let what: string, good: boolean | null;
       if (code === 2) { sum.talkedOut++; const e = has(r0, EV_TALKED_OUT); what = `talked out${e ? " at " + inp.clock(e.t) : ""}`; good = true; }
-      else if (code === 3) { sum.ran++; const e = has(r0, EV_BROKE); what = `ran${e ? " at " + inp.clock(e.t) : ""}, ${nMade === 0 ? (size === 1 ? "did not make it" : "none made it") : nMade === size ? (size === 1 ? "made it" : "all made it") : `${nMade} made it`}`; good = nMade === size ? true : nMade === 0 ? false : null; }
+      else if (code === 3) { sum.ran++; const fe = has(r0, EV_HOME_BURNED), e = fe ?? has(r0, EV_BROKE); what = `ran${fe ? " from the fire" : ""}${e ? " at " + inp.clock(e.t) : ""}, ${nMade === 0 ? (size === 1 ? "did not make it" : "none made it") : nMade === size ? (size === 1 ? "made it" : "all made it") : `${nMade} made it`}`; good = nMade === size ? true : nMade === 0 ? false : null; }
       else if (ref.every(k => fate[k] === 0 && !made(k))) { sum.stillHome++; what = "still home when it ended"; good = null; }
       else { sum.lostAtHome++; const e = ending(r0); what = `lost at home${e ? " at " + inp.clock(e.t) : ""}`; good = false; }
       refusers.push({ name: last, size, what, good });

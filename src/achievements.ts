@@ -54,7 +54,7 @@ export const ALL_STRIKES: string[] = Object.keys(C.ABILITIES);
 
 const n = (v: number) => v.toLocaleString("en-US");
 const unitName = (k: string) => (C.UNITS as Record<string, { name: string }>)[k]?.name ?? k;
-const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? k;
+const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? C.STRIKE_NAMES[k] ?? k;
 
 // ---------- definitions ----------
 type BF = BattleFacts; type CF = CareerFacts;
@@ -150,7 +150,7 @@ battle("Units", "survivor", "Survivor", 3, "One unit kills 1,000 infected in a b
 count("Units", "long_shot", "Long Shot", 2, "Make a Sniper kill at 400 m or more.", f => f.counters.longShot, 400);
 count("Units", "grenadier", "Grenadier", 2, "Paratrooper grenades kill 200 infected in one battle.", f => f.counters.grenadierKills, 200);
 
-// Strikes (12): one single use reaches the number
+// Strikes (14): one single use reaches the number (0.71: + the two water drops, counted per battle)
 const bestStrike = (f: BF, k: string) => Math.max(0, ...f.strikes.filter(s => s.kind === k).map(s => s.kills + (k === "para" ? s.dropKills : 0)));
 const STRIKE_GOALS: [string, string, number, Tier][] = [["airstrike", "Danger Close", 300, 2], ["firebomb", "Firestorm", 300, 2], ["para", "Airborne", 500, 2],
   ["barrage", "Fire for Effect", 400, 2], ["moab", "Massive Ordnance", 1500, 3], ["nuke", "Ground Zero", 5000, 4], ["a10", "Gun Run", 250, 2],
@@ -160,6 +160,8 @@ for (const [k, name, goal, tier] of STRIKE_GOALS)
     ? `One Paratroopers drop kills ${n(goal)} infected (the squads' kills over the battle).`
     : `One ${strikeName(k)} kills ${n(goal)} infected.`, f => bestStrike(f, k), goal);
 count("Strikes", "strike_supply_drop", "Resupplied", 1, "Call in 10 Supply Drops in one battle.", f => f.strikes.filter(s => s.kind === "supply_drop").length, 10);
+count("Strikes", "strike_maffs", "Air Tanker", 1, "Call in 4 MAFFS Water Drops in one battle.", f => f.strikes.filter(s => s.kind === "maffs").length, 4); // 0.71
+count("Strikes", "strike_bucket", "Bucket Brigade", 1, "Call in 3 Black Hawk Buckets in one battle.", f => f.strikes.filter(s => s.kind === "bucket").length, 3); // 0.71
 battle("Strikes", "clean_strike", "Clean Strike", 3, "One strike kills 500 or more infected with no civilian losses.", f => f.strikes.some(s => s.kills >= 500 && s.civ === 0),
   f => [Math.max(0, ...f.strikes.filter(s => s.civ === 0).map(s => s.kills)), 500]);
 

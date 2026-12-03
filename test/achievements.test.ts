@@ -122,11 +122,11 @@ const CASES: [string, any, any][] = [
   ["back_to_school", bf({ ...done, difficulty: "insane", town: town({ schoolKids: 40, schoolKidsSafe: 40 }) }), bf({ ...done, difficulty: "insane", town: town({ schoolKids: 40, schoolKidsSafe: 39 }) })],
 ];
 
-test("122 achievements in the ten groups, ids unique", () => {
-  expect(ACHIEVEMENTS.length).toBe(122);
-  expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(122);
+test("124 achievements in the ten groups, ids unique", () => {
+  expect(ACHIEVEMENTS.length).toBe(124); // 0.71: + Air Tanker, Bucket Brigade
+  expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(124);
   const per = Object.fromEntries(GROUPS.map(g => [g, ACHIEVEMENTS.filter(a => a.group === g).length]));
-  expect(per).toEqual({ Evacuation: 13, Combat: 16, Defense: 12, Destruction: 10, Units: 20, Strikes: 12, Cities: 14, Career: 8, Challenge: 11, People: 6 }); // 0.62: +5 Battle Events
+  expect(per).toEqual({ Evacuation: 13, Combat: 16, Defense: 12, Destruction: 10, Units: 20, Strikes: 14, Cities: 14, Career: 8, Challenge: 11, People: 6 }); // 0.62: +5 Battle Events
 });
 
 test("the 16 achievements from before 0.59 keep their ids", () => {

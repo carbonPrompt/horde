@@ -64,10 +64,10 @@
   "h": 218
  },
  "clip-attack-move": {
-  "version": "0.65.0",
+  "version": "0.71.0",
   "rev": 1,
   "recipeHash": "84cdae358743",
-  "bytes": 146470,
+  "bytes": 148530,
   "w": 800,
   "h": 218
  },
@@ -175,6 +175,46 @@
   "w": 960,
   "h": 262
  },
+ "fire-charge-line": {
+  "version": "0.71.0",
+  "rev": 2,
+  "recipeHash": "126381ae1c29",
+  "bytes": 29136,
+  "w": 960,
+  "h": 262
+ },
+ "fire-engine-at-work": {
+  "version": "0.71.1",
+  "rev": 1,
+  "recipeHash": "4e1758f467bc",
+  "bytes": 26301,
+  "w": 960,
+  "h": 262
+ },
+ "fire-napalm-street": {
+  "version": "0.71.0",
+  "rev": 2,
+  "recipeHash": "80212fb56d6c",
+  "bytes": 13966,
+  "w": 960,
+  "h": 262
+ },
+ "fire-road-holds": {
+  "version": "0.71.0",
+  "rev": 1,
+  "recipeHash": "5ed4a3526a3b",
+  "bytes": 17679,
+  "w": 960,
+  "h": 262
+ },
+ "fire-spread-block": {
+  "version": "0.71.0",
+  "rev": 1,
+  "recipeHash": "3fd5bf100ae5",
+  "bytes": 27770,
+  "w": 960,
+  "h": 262
+ },
  "grid-card-idle": {
   "version": "0.63.1",
   "rev": 1,
@@ -224,7 +264,7 @@
   "h": 262
  },
  "howto-11-menu": {
-  "version": "0.66.0",
+  "version": "0.71.0",
   "rev": 2,
   "recipeHash": "44880c3f1292",
   "bytes": 14568,
@@ -232,10 +272,10 @@
   "h": 178
  },
  "howto-11-nofire": {
-  "version": "0.65.0",
+  "version": "0.71.0",
   "rev": 1,
   "recipeHash": "479c07a6e2a7",
-  "bytes": 30216,
+  "bytes": 30462,
   "w": 960,
   "h": 262
  },
@@ -351,6 +391,14 @@
   "w": 840,
   "h": 300
  },
+ "maffs-line": {
+  "version": "0.71.1",
+  "rev": 1,
+  "recipeHash": "050acf5001f5",
+  "bytes": 27294,
+  "w": 960,
+  "h": 262
+ },
  "people-person-window": {
   "version": "0.61.0",
   "rev": 4,
@@ -360,10 +408,10 @@
   "h": 540
  },
  "roster-folded": {
-  "version": "0.65.0",
+  "version": "0.71.0",
   "rev": 1,
   "recipeHash": "048e68f1b7c1",
-  "bytes": 14226,
+  "bytes": 13468,
   "w": 520,
   "h": 178
  },
@@ -376,10 +424,10 @@
   "h": 262
  },
  "stats-achievements": {
-  "version": "0.62.0",
+  "version": "0.71.0",
   "rev": 1,
   "recipeHash": "11881149e41d",
-  "bytes": 118802,
+  "bytes": 118274,
   "w": 1440,
   "h": 868
  },
@@ -430,5 +478,13 @@
   "bytes": 63233,
   "w": 960,
   "h": 540
+ },
+ "wind-minimap": {
+  "version": "0.70.0",
+  "rev": 1,
+  "recipeHash": "e50ac63a9a3c",
+  "bytes": 7652,
+  "w": 150,
+  "h": 178
  }
 }

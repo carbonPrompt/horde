@@ -2,6 +2,30 @@
 import type { Sim, Ping, PingKind } from "./sim";
 import { INF } from "./sim";
 import * as C from "./config";
+import type { Wind } from "./fire";
+
+/** 0.70: the wind's strength as the player reads it. */
+export function windLabel(w: Wind): string { return w.str === 2 ? "Strong wind" : w.str === 1 ? "Light wind" : "Calm"; }
+const POINTS = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
+/** 0.70: the compass point the wind blows from (dir is where it blows toward; the map's y runs south). */
+export function windFrom(w: Wind): string {
+  const a = Math.atan2(-Math.sin(w.dir), -Math.cos(w.dir));
+  return POINTS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+}
+/** 0.70: a small arrow (downwind) and the strength in the minimap's top-right corner. */
+function drawWind(ctx: CanvasRenderingContext2D, w: Wind, W: number) {
+  const label = windLabel(w), r = 7, cx = W - 12, cy = 12;
+  ctx.font = "10px system-ui, sans-serif"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
+  const tw = ctx.measureText(label).width;
+  ctx.fillStyle = "rgba(11,15,22,0.72)"; ctx.fillRect(cx - r - tw - 10, cy - 9, tw + r * 2 + 14, 18);
+  ctx.fillStyle = "#cbd5e1"; ctx.fillText(label, cx - r - 4, cy + 0.5);
+  if (w.str === 0) { ctx.strokeStyle = "#cbd5e1"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(cx, cy, 3, 0, 6.283); ctx.stroke(); return; }
+  const dx = Math.cos(w.dir), dy = Math.sin(w.dir), len = w.str === 2 ? r : r * 0.8;
+  ctx.strokeStyle = ctx.fillStyle = w.str === 2 ? "#fde68a" : "#e2e8f0"; ctx.lineWidth = w.str === 2 ? 2 : 1.4;
+  ctx.beginPath(); ctx.moveTo(cx - dx * len, cy - dy * len); ctx.lineTo(cx + dx * len * 0.55, cy + dy * len * 0.55); ctx.stroke();
+  const hx = cx + dx * len, hy = cy + dy * len, px = -dy, py = dx;
+  ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - dx * 5 + px * 3.5, hy - dy * 5 + py * 3.5); ctx.lineTo(hx - dx * 5 - px * 3.5, hy - dy * 5 - py * 3.5); ctx.closePath(); ctx.fill();
+}
 
 /** How a w x h map sits inside a W x H minimap: uniform scale, centered (letterboxed). */
 export function miniFit(W: number, H: number, w: number, h: number) {
@@ -59,6 +83,7 @@ export function drawPings(ctx: CanvasRenderingContext2D, pings: Ping[], now: num
   ctx.globalAlpha = 1;
 }
 
+let infCv: OffscreenCanvas | null = null, infImg: ImageData | null = null; // 0.67: the infected layer, reused
 /** Terrain (the map's base image), the zone, infected density, units, evac pads and the camera's view.
  *  view: the main canvas size in px; cam: its offset and scale (px per cell). */
 export function drawMinimap(ctx: CanvasRenderingContext2D, sim: Sim, baseImg: CanvasImageSource, zoneImg: CanvasImageSource | null,
@@ -76,12 +101,21 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, sim: Sim, baseImg: Ca
     const px = Math.min(mw - 1, (sim.ax[k] * f.scale) | 0), py = Math.min(mh - 1, (sim.ay[k] * f.scale) | 0);
     if (px >= 0 && py >= 0 && cnt[py * mw + px] < 65535) cnt[py * mw + px]++;
   }
-  const img = ctx.getImageData(Math.round(f.ox), Math.round(f.oy), mw, mh);
-  for (let i = 0; i < cnt.length; i++) if (cnt[i]) {
-    const a = Math.min(1, 0.45 + cnt[i] / 12);
-    img.data[i * 4] = img.data[i * 4] * (1 - a) + 255 * a; img.data[i * 4 + 1] *= 1 - a; img.data[i * 4 + 2] *= 1 - a;
-  }
-  ctx.putImageData(img, Math.round(f.ox), Math.round(f.oy));
+  // 0.67: the red is painted on its own small canvas and laid over the map, never read back off the minimap
+  // (getImageData on a GPU canvas stalled the frame: 5% of the main thread at a Midtown peak). Pure red at alpha a
+  // over the map is the same blend the old per-pixel mix did.
+  if (!infCv || infCv.width !== mw || infCv.height !== mh) { infCv = new OffscreenCanvas(mw, mh); infImg = new ImageData(mw, mh); }
+  const d = infImg!.data;
+  d.fill(0);
+  for (let i = 0; i < cnt.length; i++) if (cnt[i]) { d[i * 4] = 255; d[i * 4 + 3] = Math.round(255 * Math.min(1, 0.45 + cnt[i] / 12)); }
+  { const g = sim.fire; for (let j = 0; j < g.n; j++) { // 0.69: burning ground in orange, on the same layer
+    const c = g.list[j], px = Math.min(mw - 1, ((c % sim.w) * f.scale) | 0), py = Math.min(mh - 1, (((c / sim.w) | 0) * f.scale) | 0), o = (py * mw + px) * 4;
+    d[o] = 255; d[o + 1] = 145; d[o + 2] = 0; d[o + 3] = 235;
+  } }
+  infCv.getContext("2d")!.putImageData(infImg!, 0, 0);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(infCv, Math.round(f.ox), Math.round(f.oy));
+  ctx.imageSmoothingEnabled = true;
   const dot = (x: number, y: number, c: string, r: number) => { ctx.fillStyle = c; ctx.fillRect(f.ox + x * f.scale - r, f.oy + y * f.scale - r, r * 2, r * 2); };
   for (const b of sim.supports) dot(b.x + 0.5, b.y + 0.5, b.kind === "evac" ? PAD_DOT : SUPPORT_DOT, b.kind === "evac" ? 2.5 : 1.5);
   for (const u of sim.units) dot(u.x + 0.5, u.y + 0.5, C.UNITS[u.kind].mobile ? UNIT_DOT : SUPPORT_DOT, C.UNITS[u.kind].mobile ? 2 : 1.2);
@@ -89,4 +123,5 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, sim: Sim, baseImg: Ca
   const x0 = -cam.x / cam.scale, y0 = -cam.y / cam.scale, x1 = (view.w - cam.x) / cam.scale, y1 = (view.h - cam.y) / cam.scale;
   ctx.strokeStyle = "#fde68a"; ctx.lineWidth = 1;
   ctx.strokeRect(f.ox + x0 * f.scale + 0.5, f.oy + y0 * f.scale + 0.5, (x1 - x0) * f.scale, (y1 - y0) * f.scale);
+  drawWind(ctx, sim.windNow(), W); // 0.70
 }

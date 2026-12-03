@@ -21,7 +21,7 @@ export function statEntries(): CodexEntry[] {
   for (const k of Object.keys(C.ABILITIES) as C.AbilityKind[]) {
     const a = C.ABILITIES[k];
     out.push({ id: "ability-" + k, section: "strikes", title: a.name, summary: short(whatItDoes(a.hint)), body: a.hint,
-      stats: "ability-" + k, since: VER, updated: VER });
+      stats: "ability-" + k, since: VER, updated: k === "firebomb" ? "0.69.0" : VER }); // 0.69: the Firebomb became Napalm
   }
   for (const k of C.SUPPORT_KINDS) {
     const s = C.SUPPORTS[k], i = C.SUPPORT_INFO[k];

@@ -186,7 +186,7 @@ function cleanRecord(b: unknown): BattleRecord | null {
   const units: UnitRec[] = (Array.isArray(b.units) ? b.units : []).slice(0, 400).filter(isObj)
     .map((u: any) => ({ kind: str(u.kind, 24), label: str(u.label, 60), placedT: pos(u.placedT), kills: pos(u.kills), lostT: typeof u.lostT === "number" && u.lostT >= 0 ? u.lostT : -1, ...(Number.isFinite(u.dryS) && u.dryS > 0 ? { dryS: pos(u.dryS) } : {}) }));
   const strikes: StrikeRec[] = (Array.isArray(b.strikes) ? b.strikes : []).slice(0, 400).filter(isObj)
-    .map((s: any) => ({ kind: str(s.kind, 24), t: pos(s.t), x: num(s.x, 1e5), y: num(s.y, 1e5), kills: pos(s.kills), civ: pos(s.civ), ...(Number.isFinite(s.dropKills) ? { dropKills: pos(s.dropKills) } : {}) }));
+    .map((s: any) => ({ kind: str(s.kind, 24), t: pos(s.t), x: num(s.x, 1e5), y: num(s.y, 1e5), kills: pos(s.kills), civ: pos(s.civ), ...(Number.isFinite(s.dropKills) ? { dropKills: pos(s.dropKills) } : {}), ...(Number.isFinite(s.burned) ? { burned: pos(s.burned) } : {}) }));
   const other = Object.fromEntries(OTHER_KILLS.map(k => [k, pos(isObj(b.other) ? b.other[k] : 0)])) as Record<OtherKill, number>;
   const out: BattleRecord = { meta, outcome, totals, units, strikes, other, roundAt: typeof b.roundAt === "number" && Number.isFinite(b.roundAt) ? b.roundAt : null };
   if (isObj(b.samples)) out.samples = Object.fromEntries(COLS.map(c => [c, nums(b.samples[c], 2000)])) as Record<Col, number[]>;

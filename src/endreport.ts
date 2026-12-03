@@ -33,7 +33,7 @@ const EV_NAMES: Record<number, string> = { [SE_SIRENS]: "Sirens", [SE_HORDE]: "H
   [SE_LIFT_ABORT]: "Lift waved off", [SE_DEMOLISH]: "Building brought down", [SE_ROUND]: "Round complete", [SE_KEEP_FIGHTING]: "Keep fighting", [SE_EVENT_START]: "Battle event", [SE_EVENT_WON]: "Battle event won", [SE_EVENT_LOST]: "Battle event lost" };
 const STRIP: Record<number, string> = { [SE_SIRENS]: "#facc15", [SE_HORDE]: "#f87171", [SE_BREACH]: "#ef4444", [SE_STRIKE]: "#fb923c", [SE_BRIDGE]: "#e879f9", [SE_GATES_LOCKED]: "#8b95a7", [SE_UNIT_LOST]: "#94a3b8", [SE_DEMOLISH]: "#c084fc" };
 const unitName = (k: string) => (C.UNITS as Record<string, { name: string }>)[k]?.name ?? k;
-const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? k;
+const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? C.STRIKE_NAMES[k] ?? k;
 const unitPlural = (k: string, n: number) => n > 1 ? `${unitName(k)} ×${n}` : unitName(k);
 
 function evText(r: BattleRecord, i: number): string {
@@ -121,6 +121,20 @@ const kpi = (label: string, value: string, color: string, sub: string, best: boo
 export const BROKEN_NAMES: Record<string, string> = { mostSaved: "Most people saved in one battle", mostKills: "Most infected killed in one battle", unitKills: "Most kills by one unit",
   damage: "Biggest damage bill", held: "Longest hold", perM: "Most people saved per $1M", familiesWhole: "Most families out together", city: "Most saved on this city at this difficulty" };
 
+/** 0.70: fire's toll, when there was any: building cells burned out, civilians it killed (caught in it / pushed in). */
+function fireLine(r: BattleRecord): string {
+  const c = r.counters; if (!c) return "";
+  const lit = fin(c.fireCivLit), shoved = fin(c.fireCivShoved), gut = fin(c.fireGutted);
+  if (!lit && !shoved && !gut) return "";
+  return `<div class="er-dim er-mt">Fire: ${n0(gut)} building cells burned out · ${n0(lit + shoved)} civilians killed by fire (${n0(lit)} caught in it, ${n0(shoved)} pushed in by the crowd)</div>`;
+}
+/** 0.71: what water did, when it did anything: fires soaked by engines and drops, people knocked down by drops. */
+function waterLine(r: BattleRecord): string {
+  const c = r.counters; if (!c) return "";
+  const out = fin(c.engineSoaked) + fin(c.dropDoused), down = fin(c.waterDowned), dead = fin(c.waterKilled);
+  if (!out && !down) return "";
+  return `<div class="er-dim">Water: ${n0(out)} cells put out by engines and drops · ${n0(down)} people knocked down by drops (${n0(dead)} killed)</div>`;
+}
 function overview(r: BattleRecord, ctx: TabCtx): string {
   const t = r.totals, b = new Set(ctx.broken.map(x => x.key));
   const lost = Math.max(0, t.people - t.saved - t.refused - t.civKilledByUs);
@@ -137,7 +151,7 @@ function overview(r: BattleRecord, ctx: TabCtx): string {
   const broken = ctx.broken.length ? ctx.broken.map(x => `<div>${esc(BROKEN_NAMES[x.key] ?? x.key)}: <b>${x.key === "held" ? mmss(x.now) : x.key === "damage" ? money(x.now) : n0(x.now)}</b>${x.was !== null ? ` <span class="er-dim">was ${x.key === "held" ? mmss(x.was) : x.key === "damage" ? money(x.was) : n0(x.was)}</span>` : ""}</div>`).join("") : `<div class="er-dim">None this time.</div>`;
   return `<div class="er-kpis">${kpis}</div><div class="er-grid2"><div class="er-panel"><h3>The battle, minute by minute <span>hover for exact numbers</span></h3>${timelineSvg(r, DEFAULT_COLS, 880, 360)}</div>` +
     `<div class="er-panel"><h3>Kills by unit <span>${n0(t.kills)} total</span></h3>${kills}${top && top.kills ? `<div class="er-dim er-mt">Top unit: ${esc(top.label)}, ${n0(top.kills)} kills${t.longShot ? ` · longest sniper shot ${n0(t.longShot)} m` : ""}</div>` : ""}` +
-    `<h3 class="er-mt">What happened to the ${n0(t.people)} people</h3>${people}${bevReportHtml(r.bevents ?? [])}${ctx.live ? `<h3 class="er-mt">Records broken</h3><div class="er-records">${broken}</div>` : ""}</div></div>`; // 0.58: a past battle's report has no "broken" list
+    `<h3 class="er-mt">What happened to the ${n0(t.people)} people</h3>${people}${fireLine(r)}${waterLine(r)}${bevReportHtml(r.bevents ?? [])}${ctx.live ? `<h3 class="er-mt">Records broken</h3><div class="er-records">${broken}</div>` : ""}</div></div>`; // 0.58: a past battle's report has no "broken" list
 }
 
 function timeline(r: BattleRecord, ctx: TabCtx): string {
@@ -159,9 +173,10 @@ function units(r: BattleRecord): string {
 
 function strikes(r: BattleRecord): string {
   if (!r.strikes.length) return `<div class="er-panel er-empty">No strikes called this battle.</div>`;
-  const rows = r.strikes.map(s => `<tr><td>${esc(strikeName(s.kind))}</td><td>${mmss(s.t)}</td><td class="n">${n0(s.kills)}</td><td class="n" style="color:${s.civ ? "#e879f9" : "inherit"}">${n0(s.civ)}</td></tr>`).join("");
+  const fire = r.strikes.some(s => s.burned); // 0.70: building cells its fire burned out (spread included)
+  const rows = r.strikes.map(s => `<tr><td>${esc(strikeName(s.kind))}</td><td>${mmss(s.t)}</td><td class="n">${n0(s.kills)}</td><td class="n" style="color:${s.civ ? "#e879f9" : "inherit"}">${n0(s.civ)}</td>${fire ? `<td class="n" style="color:${s.burned ? "#fb923c" : "inherit"}">${n0(s.burned ?? 0)}</td>` : ""}</tr>`).join("");
   const kills = r.strikes.reduce((a, s) => a + s.kills, 0), civ = r.strikes.reduce((a, s) => a + s.civ, 0);
-  return `<div class="er-panel er-scroll"><h3>Every strike <span>${n0(r.strikes.length)} called · ${n0(kills)} infected killed · ${n0(civ)} civilians killed</span></h3><table><tr><th>Strike</th><th>Time</th><th class="n">Infected killed</th><th class="n">Civilians killed</th></tr>${rows}</table></div>`;
+  return `<div class="er-panel er-scroll"><h3>Every strike <span>${n0(r.strikes.length)} called · ${n0(kills)} infected killed · ${n0(civ)} civilians killed</span></h3><table><tr><th>Strike</th><th>Time</th><th class="n">Infected killed</th><th class="n">Civilians killed</th>${fire ? `<th class="n" title="Building cells its fire burned out, spread included">Burned</th>` : ""}</tr>${rows}</table></div>`;
 }
 
 const TAG_COLORS: Record<string, string> = { "all out": "#4ade80", "made it alone": "#4ade80", "refused, talked out": "#94a3b8", "refused, ran": "#facc15", "refused, lost": "#f87171",

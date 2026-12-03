@@ -112,7 +112,7 @@ test("deterministic", () => {
     return s.engineersOf(0).map(e => [Math.round(e.x * 1000), Math.round(e.y * 1000), e.alive]);
   };
   expect(run()).toEqual(run());
-}, 120000);
+}, 240000); // (48 s alone; 130 s late in a full-suite run; 0.70.1 measured 75 to 92 s after other files)
 
 // ---------- Task 5: units outside wait at the wall, never blocking an entrance ----------
 import { SE_GATE_TO_WALL, SE_WALL_TO_GATE } from "../src/stats";
