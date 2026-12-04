@@ -64,6 +64,7 @@ test("afterburn: out of the fire an infected burns AFTERBURN_DPS for AFTERBURN_S
   s.step();
   s.dev.friendlyFire = true;
   for (const c of cells) s.fire.t[c] = 0; // fire out under it
+  s.fire.n = 0; s.fire.heat.fill(255); // (0.71.3: and its heat, as a fire going out would)
   const h0 = s.hp[k];
   for (let i = 0; i < ticks(1); i++) s.step();
   expect(h0 - s.hp[k]).toBeGreaterThan(C.AFTERBURN_DPS * 0.85);
@@ -468,6 +469,7 @@ test("review I2: afterburn deals the same damage at 4x speed (2x tick) and 8x (4
     const k = newInf(s, x + 0.5, y + 0.5);
     s.step();
     for (const c of cells) s.fire.t[c] = 0;
+    s.fire.n = 0; s.fire.heat.fill(255); // (0.71.3: and its heat)
     const h0 = s.hp[k];
     for (let i = 0; i < ticks(C.AFTERBURN_S + 2) / mul; i++) s.step(C.DT * mul);
     out.push(h0 - s.hp[k]);

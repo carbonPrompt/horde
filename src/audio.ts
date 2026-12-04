@@ -21,6 +21,8 @@ const LOOPS = ["horde-far-1", "horde-close-1", "crowd-panic-1", "crowd-far-1", "
 type Loop = typeof LOOPS[number];
 /** 0.64: zombie sounds are off for now (the horde beds, the lone snarl and their synth fallback). */
 const ZOMBIE_SOUNDS = false;
+/** 0.71.3: the fire crackle is off too (as annoying as the zombie sounds). Fire stays silent. */
+const FIRE_SOUNDS = false;
 
 export class Sound {
   private ctx: AudioContext | null = null;
@@ -215,13 +217,13 @@ export class Sound {
     const t = this.ctx.currentTime, set = (n: Loop, v: number, tc = 0.6) => this.loops[n]?.gain.setTargetAtTime(Math.max(0, Math.min(1, v)), t, tc);
     const real = !!this.loops["horde-far-1"];
     if (this.amb) this.amb.g.gain.setTargetAtTime(real || !ZOMBIE_SOUNDS ? 0 : Math.min(1, horde) * 0.55 * near, t, 0.5);
-    if (this.fire) this.fire.gain.setTargetAtTime(this.loops["fire-1"] ? 0 : Math.min(1, fire) * 0.12 * (0.7 + 0.3 * Math.random()), t, 0.1);
+    if (this.fire) this.fire.gain.setTargetAtTime(this.loops["fire-1"] || !FIRE_SOUNDS ? 0 : Math.min(1, fire) * 0.12 * (0.7 + 0.3 * Math.random()), t, 0.1);
     const h = ZOMBIE_SOUNDS ? Math.min(1, horde) : 0;
     set("horde-far-1", h * 0.35 * near);                           // the chorus around you
     set("horde-close-1", h * near * 0.9);                          // growls up close
     set("crowd-panic-1", Math.min(1, panic) * 0.9 * near);         // screaming people near the camera
     set("crowd-far-1", battle ? 0.2 * near : 0);
-    set("fire-1", Math.min(1, fire) * 0.7, 0.3);
+    set("fire-1", FIRE_SOUNDS ? Math.min(1, fire) * 0.7 : 0, 0.3);
     set("siren-1", warning ? 0.45 : 0, warning ? 0.3 : 0.8);
   }
 

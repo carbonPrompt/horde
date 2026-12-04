@@ -11,6 +11,7 @@ export interface Soldier {
   grenades?: number; gCool?: number; // 0.53: grenadier rounds left, seconds to the next round
   name: string; alive: boolean;
   shotX: number; shotY: number; shotT: number; // last shot, for tracers and muzzle flash
+  hurtT?: number; // 0.71.3: battle time fire or heat last hurt them (no healing for a while after)
   lag?: number; // seconds a ground soldier has been left more than 3 cells behind their slot
   to?: [number, number]; // 0.52: a rooftop soldier walking to another firing point (cell) while it is quiet
 }

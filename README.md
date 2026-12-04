@@ -61,7 +61,8 @@ every release, and Settings can install updates automatically. Your save is back
   your units, climb closed walls to reach the ones outside and repair walls. Restock by Chinook from the Inventory
   window, or let auto-restock do it on Easy and Medium. Nobody opens a gate for supply.
 - **Fire.** Napalm strips and Fire Charges burn what crosses them, and fire spreads through buildings and parks with the
-  wind; wide streets and water hold it. Infected walk straight in, people run from it, your troops burn too, and
+  wind; wide streets and water hold it. Infected walk straight in, and its heat burns anything walking close beside
+  it. People keep their distance, your troops burn too (soldiers out of the fight slowly heal, never to full), and
   burned-out buildings count against you. Put it out with a Fire Engine near your zone, a C-130 MAFFS water line or a
   Black Hawk bucket; soaked ground won't catch for a while.
 - **Achievements.** 124 of them in ten groups, earned the moment they happen during a battle. Each one says exactly

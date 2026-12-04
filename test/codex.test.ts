@@ -373,7 +373,7 @@ test("0.70: Fire covers spread, fuel and wind; Wind has its own entry, linked fr
   const all = allEntries(), fire = all.find(x => x.id === "fire")!, wind = all.find(x => x.id === "wind");
   expect(wind).toBeDefined();
   expect(wind!.title).toBe("Wind");
-  expect(fire.updated).toBe("0.71.0"); // (0.71: suppression)
+  expect(fire.updated).toBe("0.71.3"); // (0.71: suppression; 0.71.3: heat)
   expect(fire.body).toMatch(/spread/i);
   expect(fire.body).toContain("[[wind|");
   expect(fire.body).not.toContain("fire doesn't spread");
@@ -390,7 +390,7 @@ test("0.71: Fire Engine and Water Drops entries exist and Fire links them", () =
   const all = allEntries(), fire = all.find(x => x.id === "fire")!, eng = all.find(x => x.id === "fireengine"), wd = all.find(x => x.id === "waterdrops");
   expect(eng?.title).toBe("Fire Engine"); expect(wd?.title).toBe("Water Drops");
   expect(eng!.since).toBe("0.71.0"); expect(wd!.since).toBe("0.71.0");
-  expect(fire.updated).toBe("0.71.0");
+  expect(fire.updated).toBe("0.71.3");
   expect(fire.body).toContain("[[fireengine|"); expect(fire.body).toContain("[[waterdrops|");
   expect(fire.body).toContain("Every fire can be put out");
   expect(wd!.body).toMatch(/confirm/i);

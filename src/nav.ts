@@ -108,7 +108,7 @@ export class Nav {
   }
   /** Walkable at the battle's start (rubble from collapses doesn't count, blown bridges do), and not a zone wall
    *  (breached or not). Only things a snapshot carries, so a rebuilt field is the same field. */
-  private pass(i: number, fire = true) { const s = this.sim, m = s.walkMask; return (m ? m[i] === 1 : walkable(s.map.tile[i])) && s.inZone[i] !== 2 && !(fire && s.fire.t[i]); } // 0.69: active fire is closed (block and doorstep windows)
+  private pass(i: number, fire = true) { const s = this.sim, m = s.walkMask; return (m ? m[i] === 1 : walkable(s.map.tile[i])) && s.inZone[i] !== 2 && !(fire && (s.fire.t[i] || s.fire.heat[i] <= C.HEAT_CLOSE)); } // 0.69: active fire is closed (block and doorstep windows); 0.71.3: and the cells right beside it
 
   /** A field over the window at (x0, y0) of size ww x hh (clipped to the map) leading into the goal square
    *  (gx, gy, size): Dial's bucket search, then each cell points at its lowest-cost neighbor. */

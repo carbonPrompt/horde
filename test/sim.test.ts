@@ -109,8 +109,9 @@ test("abilities: bought with budget, fired in battle, they kill", () => {
   expect(s.useAbility("airstrike", x, y, x, y + 10)).not.toBeNull(); // only one bought
   expect(s.useAbility("firebomb", x, y, x + 10, y)).toBeNull();
   // 0.70: our troops burn, so the drop goes on open road away from the napalm strip
+  // (0.71.3: and away from its heat: a drop 14 cells off landed 3 cells from the spreading fire and walked in)
   let px = x, py = y;
-  for (let r = 14; r < 40 && px === x; r++) for (let a = 0; a < 16 && px === x; a++) { const cx = Math.round(x + Math.cos(a * 0.3927) * r), cy = Math.round(y + Math.sin(a * 0.3927) * r); if (cx > 2 && cy > 2 && cx < s.w - 2 && cy < s.h - 2 && s.map.tile[s.idx(cx, cy)] === ROAD && !s.fire.t[s.idx(cx, cy)]) { px = cx; py = cy; } }
+  for (let r = 24; r < 50 && px === x; r++) for (let a = 0; a < 16 && px === x; a++) { const cx = Math.round(x + Math.cos(a * 0.3927) * r), cy = Math.round(y + Math.sin(a * 0.3927) * r); if (cx > 2 && cy > 2 && cx < s.w - 2 && cy < s.h - 2 && s.map.tile[s.idx(cx, cy)] === ROAD && !s.fire.t[s.idx(cx, cy)] && s.fire.heat[s.idx(cx, cy)] === 255) { px = cx; py = cy; } }
   expect(s.useAbility("para", px, py)).toBeNull();
   for (let i = 0; i < 20 * 8; i++) s.step();
   expect(s.kills).toBeGreaterThan(k0);

@@ -588,7 +588,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.71.2";
+export const VERSION = "0.71.3";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -759,6 +759,14 @@ export let FIRE_RADIUS = 5, FIRE_RADIUS_PARK = 8, FIRE_S = 12, FIRE_DPS = 160;
 /** 0.69 fire grid: burn time is kept in FIRE_Q-second quanta (a byte; 0.70: 1 s quanta, up to ~4 min); burn decays every
  *  FIRE_TICK_S. An infected that walks out of fire burns on for AFTERBURN_S at AFTERBURN_DPS. People feel fire FIRE_FEAR cells off. */
 export let FIRE_Q = 1, FIRE_TICK_S = 1, AFTERBURN_S = 2, AFTERBURN_DPS = 60, FIRE_FEAR = 8;
+/** 0.71.3 heat: next to the flames (1 cell, 2 m) infected and people catch fire as if they stood in it; 2 cells off they
+ *  lose HEAT_DPS_2 a second; 3 cells off only infected take HEAT_DPS_3 (people have CIV_HEAT_HP; soldiers their own hp). */
+export let HEAT_DPS_2 = 30, HEAT_DPS_3 = 10, CIV_HEAT_HP = 100;
+/** 0.71.3: people's routes treat cells within HEAT_CLOSE of the flames as closed, and they don't step closer once inside. */
+export let HEAT_CLOSE = 1;
+/** 0.71.3: a soldier with nobody shooting, biting or burning them for SOLDIER_REGEN_QUIET_S heals SOLDIER_REGEN_HPS a
+ *  second (the squad's medic), up to SOLDIER_REGEN_CAP of full health, never all the way. Vehicles don't heal. */
+export let SOLDIER_REGEN_HPS = 1, SOLDIER_REGEN_CAP = 0.8, SOLDIER_REGEN_QUIET_S = 10;
 /** 0.70 spread: every FIRE_SPREAD_S each burning cell with fuel makes FIRE_SPREAD_TRIES tries at a cell within its reach
  *  (FIRE_REACH_* cells, stretched downwind by FIRE_WIND_REACH_* for light/strong wind); a try lights a fuel cell with
  *  chance FIRE_IGNITE_* (FIRE_UPWIND_MUL of that against the wind). Past FIRE_CELLS_CAP burning cells the chance falls
@@ -1407,6 +1415,13 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   AFTERBURN_S: [() => AFTERBURN_S, v => { AFTERBURN_S = v; }],
   AFTERBURN_DPS: [() => AFTERBURN_DPS, v => { AFTERBURN_DPS = v; }],
   FIRE_FEAR: [() => FIRE_FEAR, v => { FIRE_FEAR = v; }],
+  HEAT_DPS_2: [() => HEAT_DPS_2, v => { HEAT_DPS_2 = v; }],
+  HEAT_DPS_3: [() => HEAT_DPS_3, v => { HEAT_DPS_3 = v; }],
+  CIV_HEAT_HP: [() => CIV_HEAT_HP, v => { CIV_HEAT_HP = v; }],
+  HEAT_CLOSE: [() => HEAT_CLOSE, v => { HEAT_CLOSE = v; }],
+  SOLDIER_REGEN_HPS: [() => SOLDIER_REGEN_HPS, v => { SOLDIER_REGEN_HPS = v; }],
+  SOLDIER_REGEN_CAP: [() => SOLDIER_REGEN_CAP, v => { SOLDIER_REGEN_CAP = v; }],
+  SOLDIER_REGEN_QUIET_S: [() => SOLDIER_REGEN_QUIET_S, v => { SOLDIER_REGEN_QUIET_S = v; }],
   FIRE_ROUTES_PER_STEP: [() => FIRE_ROUTES_PER_STEP, v => { FIRE_ROUTES_PER_STEP = v; }],
   FIRE_SPREAD_S: [() => FIRE_SPREAD_S, v => { FIRE_SPREAD_S = v; }],
   FIRE_SPREAD_TRIES: [() => FIRE_SPREAD_TRIES, v => { FIRE_SPREAD_TRIES = v; }],

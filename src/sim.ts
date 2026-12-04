@@ -502,6 +502,7 @@ export class Sim {
   pending: Pending[] = [];
   /** 0.69: the fire grid (fire.ts); burnT: per agent, ticks of afterburn left; burnSrc: the fire source it burns from. */
   fire: FireGrid; burnT: Uint8Array; burnSrc: Uint16Array;
+  civHeat: Float32Array; // 0.71.3: heat a person has taken (dead at CIV_HEAT_HP; burns don't heal)
   shovedIn: Uint8Array; // 0.70: 1 when the crowd's push (not their own step) put them on a burning cell (the report's "pushed in")
   blasts: Blast[] = [];
   shots: Shot[] = [];
@@ -620,7 +621,7 @@ export class Sim {
     this.velX = new Float32Array(this.n); this.velY = new Float32Array(this.n); this.zWand = new Float32Array(this.n);
     this.zVx = new Float32Array(this.n); this.zVy = new Float32Array(this.n); this.zMul = new Float32Array(this.n); this.zMem = new Uint8Array(this.n); // 0.67: zVx/zVy/zMul
     this.fear = new Float32Array(this.n); this.zStim = new Float32Array(this.n);
-    this.burnT = new Uint8Array(this.n); this.burnSrc = new Uint16Array(this.n); this.shovedIn = new Uint8Array(this.n);
+    this.burnT = new Uint8Array(this.n); this.burnSrc = new Uint16Array(this.n); this.shovedIn = new Uint8Array(this.n); this.civHeat = new Float32Array(this.n);
     this.act = new Uint8Array(this.n); this.actT = new Float32Array(this.n);
     this.downT = new Float32Array(this.n); this.crushT = new Float32Array(this.n);
     this.pspd = new Float32Array(this.n); this.famLead = new Int32Array(this.n).fill(-1); this.famSize = new Uint8Array(this.n);
@@ -2351,8 +2352,10 @@ export class Sim {
       if (u.soldiers) {
         let lost = false;
         for (const so of u.soldiers) {
-          if (!so.alive || !t[this.idx(Math.floor(so.x), Math.floor(so.y))]) continue;
-          so.hp -= C.FIRE_SOLDIER_DPS * dt;
+          if (!so.alive) continue;
+          const sc = this.idx(Math.floor(so.x), Math.floor(so.y)), hv = t[sc] ? 0 : this.fire.heat[sc]; // 0.71.3: beside the flames too
+          if (hv > 2) continue;
+          so.hp -= this.heatDps(hv, C.FIRE_SOLDIER_DPS) * dt; so.hurtT = this.time;
           if (so.hp <= 0) { so.alive = false; this.soldiersBurned++; u.lossT = this.time; lost = true; }
         }
         if (lost) {
@@ -2368,6 +2371,19 @@ export class Sim {
       if (!t[this.idx(Math.floor(u.x), Math.floor(u.y))]) { u.fireT = 0; continue; }
       u.fireT = (u.fireT ?? 0) + dt;
       if (u.fireT > C.FIRE_VEH_DELAY_S) u.hp -= max * C.FIRE_VEH_HP_PER_S * dt;
+    }
+  }
+  /** 0.71.3: soldiers heal while nobody shoots at, bites or burns them and they hold fire (the squad's medic), up to
+   *  SOLDIER_REGEN_CAP of full health. Vehicles and emplacements don't. */
+  private regenSoldiers(dt: number) {
+    const q = C.SOLDIER_REGEN_QUIET_S, now = this.time;
+    for (const u of this.units) {
+      if (!u.soldiers || u.extractT !== undefined || u.hp === -1 || (u.hitT !== undefined && now - u.hitT < q)) continue;
+      for (const so of u.soldiers) {
+        if (!so.alive || (so.shotT >= 0 && now - so.shotT < q) || (so.hurtT !== undefined && now - so.hurtT < q)) continue;
+        const cap = soldierStats(u.kind, so.role).hp * C.SOLDIER_REGEN_CAP;
+        if (so.hp < cap) so.hp = Math.min(cap, so.hp + C.SOLDIER_REGEN_HPS * dt);
+      }
     }
   }
   /** 0.70: a random stream for ignitions at (x, y) this tick (sim state only, so replays light the same cells). */
@@ -2501,20 +2517,43 @@ export class Sim {
     g.doused.length = 0;
   }
   /** 0.69: a person in a burning cell dies (ours: the fire's strike takes the loss). */
-  private burnCiv(k: number, c: number) {
+  private burnCiv(k: number, c: number, from = this.fire.src[c]) {
     this.state[k] = DEAD; this.civKilledByUs++;
     if (this.shovedIn[k]) this.stats.c.fireCivShoved = (this.stats.c.fireCivShoved ?? 0) + 1; else this.stats.c.fireCivLit = (this.stats.c.fireCivLit ?? 0) + 1; // 0.70
     this.shovedIn[k] = 0;
-    const was = this.curStrike; this.curStrike = this.fire.srcs[this.fire.src[c]]?.strike ?? -1;
+    const was = this.curStrike; this.curStrike = this.fire.srcs[from]?.strike ?? -1;
     this.note(k, EV_KILLED_BY_US);
     this.curStrike = was;
   }
-  /** 0.69: an infected in fire (FIRE_DPS) or burning on after it (AFTERBURN_DPS). True when it died. */
+  /** 0.71.3: heat a second at `hv` cells from the nearest flames (1 is as bad as standing in them). Three cells off
+   *  only hurts the infected: people and soldiers wait there for a way through, and 6 m from a burning house is bearable. */
+  private heatDps(hv: number, inFire: number, infected = false) { return hv <= 1 ? inFire : hv === 2 ? C.HEAT_DPS_2 : hv === 3 && infected ? C.HEAT_DPS_3 : 0; }
+  /** 0.71.3: the fire source of the nearest burning cell within 3 cells of c (kill credit for heat), else 0. */
+  private heatSrc(c: number): number {
+    const g = this.fire, w = this.w, x = c % w, y = (c / w) | 0;
+    for (let r = 1; r <= 3; r++) for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) {
+      if (Math.max(Math.abs(i), Math.abs(j)) !== r) continue;
+      const nx = x + i, ny = y + j;
+      if (nx >= 0 && ny >= 0 && nx < w && ny < this.h && g.t[ny * w + nx]) return g.src[ny * w + nx];
+    }
+    return 0;
+  }
+  /** 0.71.3: a person too close to the flames takes their heat; dead at CIV_HEAT_HP, the fire's strike takes the loss. */
+  private heatCiv(k: number, c: number, dt: number) {
+    if ((this.civHeat[k] += this.heatDps(this.fire.heat[c], C.FIRE_DPS) * dt) >= C.CIV_HEAT_HP) { this.civHeat[k] = 0; this.burnCiv(k, c, this.heatSrc(c)); }
+  }
+  /** 0.69: an infected in fire (FIRE_DPS) or burning on after it (AFTERBURN_DPS). 0.71.3: one cell from the flames is
+   *  as good as in them; two or three cells off it takes their heat (on top of any afterburn). True when it died. */
   private burnAgent(k: number, c: number, dt: number): boolean {
-    const g = this.fire;
+    const g = this.fire, hv = g.heat[c];
     let dmg: number;
-    if (g.t[c]) { dmg = C.FIRE_DPS * dt; this.burnT[k] = Math.min(255, Math.max(1, Math.round(C.AFTERBURN_S * C.TICK_HZ))); this.burnSrc[k] = g.src[c]; }
-    else { dmg = C.AFTERBURN_DPS * dt; this.burnT[k] = Math.max(0, this.burnT[k] - Math.max(1, Math.round(dt * C.TICK_HZ))); } // ticks of game time
+    if (g.t[c] || hv <= 1) { dmg = C.FIRE_DPS * dt; this.burnT[k] = Math.min(255, Math.max(1, Math.round(C.AFTERBURN_S * C.TICK_HZ))); this.burnSrc[k] = g.t[c] ? g.src[c] : this.heatSrc(c); }
+    else {
+      dmg = 0;
+      if (this.burnT[k]) { dmg = C.AFTERBURN_DPS * dt; this.burnT[k] = Math.max(0, this.burnT[k] - Math.max(1, Math.round(dt * C.TICK_HZ))); } // ticks of game time
+      else if (hv <= 3) this.burnSrc[k] = this.heatSrc(c);
+      if (hv <= 3) dmg += this.heatDps(hv, 0, true) * dt;
+    }
     this.hp[k] -= dmg;
     if (this.hp[k] > 0) return false;
     this.state[k] = DEAD; this.burnT[k] = 0;
@@ -4284,13 +4323,13 @@ export class Sim {
   /** 0.69 fire on agents (0.70: its own pass over every agent, at the start of the step before anyone moves). Kept out of stepAgentRange: a branch the
    *  JIT never saw taken (no fire yet) and then takes thousands of times a step left that whole loop slow. */
   private burnRange(k0: number, k1: number) {
-    const ft = this.fire.t, bt = this.burnT, dt = this.sDt, ff = this.dev.friendlyFire, end = k1 < 0 ? this.n : k1;
+    const ft = this.fire.t, ht = this.fire.heat, bt = this.burnT, dt = this.sDt, ff = this.dev.friendlyFire, end = k1 < 0 ? this.n : k1;
     for (let k = k0; k < end; k++) {
       const s = this.state[k];
       if (s !== INF && s !== CIV) continue;
       const c = (this.ay[k] | 0) * this.w + (this.ax[k] | 0);
-      if (s === INF) { if (ft[c] || bt[k]) this.burnAgent(k, c, dt); } // in fire, or burning on
-      else if (ft[c] && ff && !(this.inZone[c] === 2 && this.wallHp[c] > 0)) this.burnCiv(k, c); // fire landed on them, or the crowd shoved them in
+      if (s === INF) { if (ft[c] || bt[k] || ht[c] <= 3) this.burnAgent(k, c, dt); } // in fire, beside it (0.71.3), or burning on
+      else if ((ft[c] || ht[c] <= 2) && ff && !(this.inZone[c] === 2 && this.wallHp[c] > 0)) { if (ft[c]) this.burnCiv(k, c); else this.heatCiv(k, c, dt); } // fire landed on them, the crowd shoved them in, or (0.71.3) they stood too close
     }
   }
   private stepAgentRange(k0: number, k1: number) {
@@ -4488,6 +4527,7 @@ export class Sim {
     this.stepSupports(dt);
     if (this.bucketHelos.length) this.stepBuckets(dt); // 0.71
     if (g.n && this.phase === "battle" && this.dev.unitDamage) this.burnUnits(dt); // 0.70
+    if (this.phase === "battle") this.regenSoldiers(dt); // 0.71.3
     this.fireUnits(dt);
     this.stepSquadMoves(dt); // 0.49
     this.stepRoofShuffle(dt); // 0.52
@@ -4702,11 +4742,14 @@ export class Sim {
    * them follow the crowd, and sometimes run the wrong way or freeze. A pressing panicked crowd crushes people.
    */
   private vehEsc = false;
+  private civHere = 255; // 0.71.3: heat where the person moving now stands
   private civOk(x: number, y: number, safe: boolean) {
     if (this.vehEsc && x >= 0 && y >= 0 && x < this.w && y < this.h) { const i = this.idx(x | 0, y | 0); if (this.occ[i] === 2 && walkable(this.map.tile[i])) return true; }
     const ok = safe ? this.freeSafe(x, y) : this.free(x, y, false);
-    // 0.69: nobody walks into fire (0.70: no early return: a branch the JIT never saw taken slowed every civilian once fire came)
-    return ok && (this.fireShove || this.fire.t[this.idx(x | 0, y | 0)] === 0);
+    // 0.69: nobody walks into fire (0.70: no early return: a branch the JIT never saw taken slowed every civilian once fire came).
+    // 0.71.3: nor closer to it once within HEAT_CLOSE cells (they feel the heat on their face and keep their distance)
+    const i = this.idx(x | 0, y | 0), hv = this.fire.heat[i];
+    return ok && (this.fireShove || (this.fire.t[i] === 0 && (hv > C.HEAT_CLOSE || hv >= this.civHere)));
   }
   /** 0.30: a push away from blocked cells within WALL_RANGE (0 to about 1), into spx/spy. */
   private wallAway(x: number, y: number, infected: boolean, swimmer: boolean) {
@@ -4990,6 +5033,7 @@ export class Sim {
   }
 
   private moveCiv(k: number, x: number, y: number, vx: number, vy: number, oxs: number, oys: number, dt: number, safe: boolean) {
+    this.civHere = this.fire.heat[this.idx(x | 0, y | 0)]; // 0.71.3: for civOk
     this.vehEsc = this.occ[this.idx(x | 0, y | 0)] === 2; // 0.33: caught at a tank's edge: they can shuffle out across its cells
     this.fireShove = this.crushT[k] > 0 && hyp(oxs, oys) > hyp(vx, vy) * dt; // 0.69: pressed from behind harder than they walk
     let nx = Math.fround(x + vx * dt + oxs), ny = Math.fround(y);
