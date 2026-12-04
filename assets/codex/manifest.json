@@ -392,10 +392,10 @@
   "h": 300
  },
  "maffs-line": {
-  "version": "0.71.1",
+  "version": "0.71.2",
   "rev": 1,
   "recipeHash": "050acf5001f5",
-  "bytes": 27294,
+  "bytes": 26418,
   "w": 960,
   "h": 262
  },

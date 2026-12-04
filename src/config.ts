@@ -312,8 +312,8 @@ export interface UnitSpec {
   /** 0.65: secondary guns and close-in mounts (battleship): each mount fires on its own at infected within range,
    *  direct hits only, no minimum range. rate = shots per second per mount. */
   secondary?: { range: number; rate: number; damage: number; mounts: number };
-  /** 0.71: a water cannon instead of a gun (the Fire Engine): soaks up to cellsS burning cells a second within range cells. */
-  hose?: { range: number; cellsS: number };
+  /** 0.71: a water cannon instead of a gun (the Fire Engine): soaks ENGINE_CELLS_S burning cells a second within ENGINE_RANGE_M. */
+  hose?: true;
   /** A second, slower gun with a small blast (APC autocannon). Fires on its own timer, uses the same ammo. */
   cannon?: { range: number; rate: number; damage: number; splash: number; maxHits: number };
   range: number; // cells, before roof bonus
@@ -390,7 +390,7 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
   fireengine: { // 0.71: no gun; a deck gun that soaks fires near the zone (hydrants: never runs dry)
     name: "Fire Engine", eye: 2.6, crushSlow: 0.55, foot: 3, cost: 1_500_000, deploy: 10, on: "ground", range: 0, roofBonus: 0, clawMul: 0.35,
     rate: 0, damage: 0, ammo: Infinity, reloadsInZone: false, color: "#ef5350",
-    hose: { range: 25, cellsS: 8 },
+    hose: true,
     mobile: { speed: 6, hp: 800, leash: 10, nav: "road", flee: 7 }, // backs off from a crowd like the APC
   },
   para: {
@@ -588,7 +588,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.71.1";
+export const VERSION = "0.71.2";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it

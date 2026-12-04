@@ -107,3 +107,31 @@ test("0.71: no gun: an engine never fires at infected", () => {
   for (let i = 0; i < ticks(3); i++) s.step();
   expect(u.kills).toBe(0);
 }, 120000);
+
+test("0.71.2: a big fire elsewhere does not change which cells the engine soaks", () => {
+  const run = (big: boolean) => {
+    const s = engineBattle(), u = edgeEngine(s); s.startBattle(); s.devClearInfected();
+    const R = C.ENGINE_RANGE_M / C.CELL_M, near: number[] = [], far: number[] = [];
+    for (let i = 0; i < s.inZone.length; i++) {
+      if (s.map.tile[i] === WATER || s.map.tile[i] === BUILDING) continue;
+      const d = Math.hypot((i % s.w) - u.x, ((i / s.w) | 0) - u.y);
+      if (d < R - 3) near.push(i); else if (d > R + 8) far.push(i);
+    }
+    expect(far.length).toBeGreaterThan(3000);
+    const f = s.fire, mark = (cells: number[]) => { for (const c of cells) if (!f.t[c]) { f.t[c] = 200; if (f.n === f.list.length) { const l = new Int32Array(f.n * 2); l.set(f.list); f.list = l; } f.list[f.n++] = c; } };
+    const some = near.filter((_, k) => k % 5 === 0); mark(some); if (big) mark(far);
+    (s as any).sprayHose(u, C.FIRE_SPREAD_S);
+    return near.map(c => f.t[c] + ":" + f.wet[c]).join();
+  };
+  expect(run(true)).toBe(run(false));
+}, 120000);
+
+test("0.71.2: an engine backing off from a crowd stays within its leash of the zone", () => {
+  const s = engineBattle(); s.dev.unitDamage = false; const u = edgeEngine(s); s.startBattle(); s.devClearInfected();
+  (s as any).navTo = ((o: any) => function (this: any, v: any, goal: number) { if (v === u) goals.push(goal); return o.call(this, v, goal); })((s as any).navTo);
+  const goals: number[] = [];
+  (s as any).countInf = (x: number, y: number) => (s.engineLeashOk(x | 0, y | 0) ? 20 : 8); // a crowd everywhere, thinner away from the zone: it keeps running, and out there looks better
+  for (let i = 0; i < ticks(20); i++) s.step();
+  expect(goals.length).toBeGreaterThan(3);
+  for (const g of goals) expect(s.engineLeashOk(g % s.w, (g / s.w) | 0)).toBe(true);
+}, 120000);

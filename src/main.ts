@@ -1036,7 +1036,7 @@ function setTool(t: Tool) {
     apache: "Click anywhere inside your safe zone. An AH-64 flies over everything, hunting infected near its post with a 30 mm gun and rockets. Takes strike orders (Order tool) anywhere.",
     reaper: "Click anywhere inside your safe zone. An MQ-9 drone loiters over a wide area firing Hellfires at the densest packs. Takes strike orders (Order tool) anywhere.",
     howitzer: "Click a street or park inside your zone. Howitzers shell the thickest crowds far away, slowly. Can't hit anything close.",
-    fireengine: "Click a street inside your safe zone or within 20 m of it (fire crews won't drive into the horde). It puts out every fire within 50 m on its own, the zone first; select it and use {key:order.wet} to soak an area ahead of a fire.",
+    fireengine: `Click a street inside your safe zone or within ${C.FIRE_ENGINE_LEASH_M} m of it (fire crews won't drive into the horde). It puts out every fire within ${C.ENGINE_RANGE_M} m on its own, the zone first; select it and use {key:order.wet} to soak an area ahead of a fire.`,
     apc: "Click a street, even outside the zone. The APC guards that spot; low on ammo it parks at the wall, clear of the gates, until an engineer brings a crate.",
     depot: "Click a fuel depot (orange) to set it off: a huge blast that kills everyone near it, civilians too.",
     gunboat: "Click the river. The gunboat patrols the water near where you put it and shoots crowds by the banks. Infected can't reach it.",
@@ -1186,19 +1186,24 @@ function click(cx: number, cy: number) {
         break;
       }
       nukeArm = null;
-      if (!sim.charges[tool]) { // 0.22: the tool stays armed; each click buys the next one, like placing units
-        const be = sim.buyAbility(tool);
-        if (be) { say(be, 2500); strikeStart = null; break; }
-        log("info", "bought-in-battle", { kind: tool, left: sim.remaining() });
-      }
+      const water = tool === "maffs" || tool === "bucket", strike = tool;
+      const buy = (): boolean => { // 0.22: the tool stays armed; each click buys the next one, like placing units
+        if (sim.charges[strike]) return true;
+        const be = sim.buyAbility(strike);
+        if (be) { say(be, 2500); strikeStart = null; dropArm = null; return false; }
+        log("info", "bought-in-battle", { kind: strike, left: sim.remaining() });
+        return true;
+      };
+      if (!water && !buy()) break; // (0.71.2: water drops are paid for once the run is confirmed)
       const line = tool === "airstrike" || tool === "a10" || tool === "firebomb" || tool === "maffs"; // 0.69: Napalm is a run too (0.71: and MAFFS)
       if (line && !strikeStart) { strikeStart = [cx, cy]; say("Now click where the run ends."); break; }
       const [sx, sy] = line ? strikeStart! : [cx, cy];
-      if ((tool === "maffs" || tool === "bucket") && sim.dropTouchesZone(tool, sx, sy, cx, cy) && !dropArmMatches(dropArm, sx, sy, cx, cy)) { // 0.71: over the zone: confirm (review I1: the same run, both ends)
+      if (water && sim.dropTouchesZone(tool, sx, sy, cx, cy) && !dropArmMatches(dropArm, sx, sy, cx, cy)) { // 0.71: over the zone: confirm (review I1: the same run, both ends)
         dropArm = [sx, sy, cx, cy];
         say("Water drop over your safe zone: people under it will be knocked down, a few may die. Click the same spot again to confirm.", 7000);
         break;
       }
+      if (water && !buy()) break;
       dropArm = null;
       const e = sim.useAbility(tool, sx, sy, cx, cy);
       strikeStart = null;
@@ -1958,6 +1963,15 @@ function draw(now: number) {
   }
   if (nukeArm && (tool === "nuke" || tool === "moab")) { ctx.strokeStyle = "rgba(118,255,3,0.8)"; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(cam.x + nukeArm[0] * s, cam.y + nukeArm[1] * s, (tool === "nuke" ? C.NUKE_RADIUS : C.MOAB_RADIUS) * s, 0, 7); ctx.stroke(); }
 
+  if (dropArm && (tool === "maffs" || tool === "bucket")) { // 0.71.2: the water drop waiting for its confirm
+    const [ax, ay, bx, by] = dropArm, X = (v: number) => cam.x + v * s, Y = (v: number) => cam.y + v * s;
+    ctx.strokeStyle = "rgba(129,212,250,0.85)"; ctx.lineWidth = 3; ctx.beginPath();
+    if (tool === "bucket") ctx.arc(X(bx), Y(by), (C.BUCKET_R + C.BUCKET_PICK_R) * s, 0, 7);
+    else { const l = Math.hypot(bx - ax, by - ay) || 1, f = Math.min(1, C.MAFFS_LEN_MAX / l), ex = ax + (bx - ax) * f, ey = ay + (by - ay) * f, nx = -(by - ay) / l * C.MAFFS_W / 2, ny = (bx - ax) / l * C.MAFFS_W / 2;
+      ctx.moveTo(X(ax + nx), Y(ay + ny)); ctx.lineTo(X(ex + nx), Y(ey + ny)); ctx.lineTo(X(ex - nx), Y(ey - ny)); ctx.lineTo(X(ax - nx), Y(ay - ny)); ctx.closePath(); }
+    ctx.stroke();
+  }
+
   // Arrow at the screen edge pointing to where the newest horde entered.
   // Horde routes: where the next one comes in (amber, counting down) and where the last one came in (red).
   const marks: [number, string, string][] = [];
@@ -2629,7 +2643,7 @@ function drawCursorInfo(s: number) {
   if (!lines) return;
   const est = estimateAt(sim, tool, hover[0], hover[1], draft);
   const rows: [string, string][] = lines.map(t => [t, "#e2e8f0"]);
-  if (armedCmd) rows.unshift([armedCmd === "amove" ? "Attack-move: click a spot" : armedCmd === "patrol" ? "Patrol: click a spot" : armedCmd === "fortify" ? "Fortify: click a roof" : armedCmd === "wet" ? "Wet: click within 50 m of the engine" : "Escort: click a person", ORDER_COLOR[armedCmd]]); // 0.45 (0.51: fortify)
+  if (armedCmd) rows.unshift([armedCmd === "amove" ? "Attack-move: click a spot" : armedCmd === "patrol" ? "Patrol: click a spot" : armedCmd === "fortify" ? "Fortify: click a roof" : armedCmd === "wet" ? `Wet: click within ${C.ENGINE_RANGE_M} m of the engine` : "Escort: click a person", ORDER_COLOR[armedCmd]]); // 0.45 (0.51: fortify)
   if (est?.blocked) rows.push([est.blocked, "#fbbf24"]);
   else if (est && est.price !== null) rows.push([`Cost ${C.money(est.price)} · ${C.money(est.left!)} left`, est.left! < 0 ? "#f87171" : "#86efac"]);
   if (!est?.blocked && tool in C.UNITS && Sup.ammoClass(tool as C.UnitKind) && (!C.UNITS[tool as C.UnitKind].mobile || C.UNITS[tool as C.UnitKind].on === "building")
@@ -3029,7 +3043,7 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       tomahawk: "Total (Destroys One Spot, 14 m)",
       gunship: "Medium (Infected Only, 60 m Orbit)",
       maffs: "None (Water: puts out ground fire, knocks building fire down)",
-      bucket: "None (Water, refilled at the nearest river)",
+      bucket: "None (Water, refilled at the nearest water or the edge of town)",
     };
     const spUrl = SPRITE_URL[k];
     return out(

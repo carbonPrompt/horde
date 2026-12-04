@@ -261,3 +261,13 @@ test("0.71: napalm lights a wet cell and dries it", () => {
   expect(g.t[0]).toBeGreaterThan(0);
   expect(g.wet[0]).toBe(0);
 });
+
+test("0.71.2: a cell soaked, relit and soaked again is on the wet list once and dries at normal speed", () => {
+  const hs = host(3, 1, PARK), g = grid(hs);
+  douse(g, hs, [0, 1], 0, 0, 30);
+  light(g, hs, [0], 30, mkSrc(), () => 0.5);
+  douse(g, hs, [0], 999, 999, 30);
+  expect(Array.from(g.wetList.subarray(0, g.wetN)).sort()).toEqual([0, 1]);
+  const w0 = g.wet[0]; dryTick(g, 4);
+  expect(g.wet[0]).toBe(w0 - 4);
+});

@@ -1,5 +1,6 @@
 // 0.51: the RTS bottom panel's rules: what the command card offers, what the selection panel lists, which build tab is
 // open and what the info panel shows. Pure (no DOM, no Sim): main.ts draws it.
+import * as C from "./config";
 import { GRID_ORDER, keyFor, keyLabel } from "./keymap";
 
 export interface CardButton { id: string; label: string; key: string; on?: boolean; off?: boolean; tool?: string }
@@ -28,7 +29,7 @@ export const CMD_DESC: Record<string, string> = {
   stop: "Drop all orders and stay put.",
   standby: "Hold fire and stay put until ordered again.",
   fortify: "{key:order.fortify}, then click a roof (or right-click a roof): the squad climbs up and digs in.",
-  wet: "{key:order.wet}, then click within 50 m of the Fire Engine: it soaks the buildings there so a fire won't take them (fires in reach come first).",
+  wet: `{key:order.wet}, then click within ${C.ENGINE_RANGE_M} m of the Fire Engine: it soaks the buildings there so a fire won't take them (fires in reach come first).`,
   dismount: "Climb down from the roof onto the street.",
   topup: "Fly in replacements for the soldiers this squad lost.",
   target: "Change what this unit shoots first: nearest, closest to the walls, or chasers.",

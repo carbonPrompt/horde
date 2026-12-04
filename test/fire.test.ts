@@ -196,7 +196,7 @@ test("overlapping fire events: shared cells burn (and stay closed) for the longe
   for (const c of shared) expect(s.fire.t[c]).toBeGreaterThan(0);
   for (let i = 0; i < ticks(5); i++) s.step();
   for (const c of shared) expect(s.fire.t[c]).toBe(0);
-});
+}, 30000); // 3.4 s alone; late in a full-suite process it passes bun's 5 s default
 
 test("infected are not blocked: one tick into fire moves exactly like its no-fire twin", () => {
   const a = battle(9), b = battle(9), [x, y] = openRoad(a, 3);
@@ -888,11 +888,13 @@ test("0.71: a doused building cell is scorched, not gutted; burning out later gu
   expect(s.damage[c]).toBe(C.FIRE_SCORCH_DMG);
   expect(s.fireGutted).toBe(g0);
   dryTick(s.fire, 255);
-  s.lightFire(Int32Array.of(c), 1, "charge", -1); // a building burns its own time
+  const si = s.stats.strikes.length; s.stats.strikes.push({ ...(s.stats.strikes[0] ?? {}), kind: "firecharge", burned: 0 } as any);
+  s.lightFire(Int32Array.of(c), 1, "charge", si); // a building burns its own time
   for (let i = 0; i < ticks(burnSeconds(s.fire, s, c) * 1.2 + 3); i++) s.step();
   expect(s.fire.t[c]).toBe(0);
   expect(s.fireGutted).toBe(g0 + 1);
   expect(s.damage[c]).toBeGreaterThanOrEqual(C.FIRE_GUT_DMG);
+  expect(s.stats.strikes[si].burned).toBe(1); // 0.71.2: credited to the strike that relit it, once
 }, 120000);
 
 test("0.71: a nuke's ignition skips wet cells", () => {

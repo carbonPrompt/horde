@@ -2469,10 +2469,13 @@ export class Sim {
     const span = u.hoseAcc; u.hoseAcc = 0;
     const [cx, cy] = this.unitCenter(u), R = C.ENGINE_RANGE_M / C.CELL_M, R2 = R * R, want = Math.max(1, Math.round(C.ENGINE_CELLS_S * span));
     const g = this.fire, w = this.w, cand: number[] = [], key: number[] = [];
-    for (let j = 0; j < g.n; j++) {
-      const c = g.list[j], dx = (c % w) + 0.5 - cx, dy = ((c / w) | 0) + 0.5 - cy, d2 = dx * dx + dy * dy;
+    const look = (c: number) => {
+      const dx = (c % w) + 0.5 - cx, dy = ((c / w) | 0) + 0.5 - cy, d2 = dx * dx + dy * dy;
       if (d2 <= R2) { cand.push(c); key.push((this.inZone[c] === 1 ? 0 : 1e7) + d2); }
-    }
+    };
+    const x0 = Math.max(0, Math.floor(cx - R) - 1), x1 = Math.min(w - 1, Math.ceil(cx + R)), y0 = Math.max(0, Math.floor(cy - R) - 1), y1 = Math.min(this.h - 1, Math.ceil(cy + R));
+    if (g.n <= (x1 - x0 + 1) * (y1 - y0 + 1)) for (let j = 0; j < g.n; j++) look(g.list[j]);
+    else for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) if (g.t[y * w + x]) look(y * w + x); // 0.71.2: a big fire: look round the engine, not through every burning cell (sorted below: the same cells either way)
     if (cand.length) {
       const order = cand.map((_, i) => i).sort((a, b) => key[a] - key[b] || cand[a] - cand[b]).slice(0, want).map(i => cand[i]);
       const put = douse(g, this, order, C.ENGINE_KNOCK_S, C.ENGINE_KNOCK_S, C.WET_SPRAY_S);
@@ -3929,12 +3932,32 @@ export class Sim {
     const pass = new Uint8Array(cells);
     // neighbor offsets: 4 straight then 4 diagonal
     const ODX = [1, -1, 0, 0, 1, 1, -1, -1], ODY = [0, 0, 1, -1, 1, -1, 1, -1];
-    const run = (field: Uint16Array, infected: boolean, swim: boolean) => {
+    const NO = [1, -1, w, -w, w + 1, -w + 1, w - 1, -w - 1], H = this.h; // (ODX/ODY as cell offsets)
+    const flood = (field: Uint16Array, buckets: number[][], pending: number) => {
+      for (let d = 0; pending > 0; d++) {
+        const b = buckets[d % RING];
+        while (b.length) {
+          const c = b.pop()!; pending--;
+          if (field[c] !== d) continue; // stale entry
+          const cx = c % w, cy = (c / w) | 0, inner = cx > 0 && cy > 0 && cx < w - 1 && cy < H - 1;
+          for (let j = 0; j < 8; j++) {
+            if (!inner) { const nx = cx + ODX[j], ny = cy + ODY[j]; if (nx < 0 || ny < 0 || nx >= w || ny >= H) continue; }
+            const n = c + NO[j];
+            if (!pass[n]) continue;
+            const nd = d + (j >= 4 ? DG : FS) + (occS[n] ? OCC : 0);
+            if (nd >= field[n] || nd >= 65535) continue;
+            if (j >= 4 && (!pass[c + ODX[j]] || !pass[c + ODY[j] * w])) continue; // no corner cutting
+            field[n] = nd; buckets[nd % RING].push(n); pending++;
+          }
+        }
+      }
+    };
+    const run = (field: Uint16Array, infected: boolean) => {
       field.fill(65535);
-      const tile = this.map.tile, zone = this.inZone, hp = this.wallHp, h = this.h, blk = this.fire.t;
+      const tile = this.map.tile, zone = this.inZone, hp = this.wallHp, blk = this.fire.t;
       for (let n = 0; n < cells; n++) {
         const t = tile[n];
-        if (!walkable(t) && !(swim && t === WATER)) { pass[n] = 0; continue; }
+        if (!walkable(t)) { pass[n] = 0; continue; }
         const z = zone[n];
         pass[n] = infected ? (z === 0 || z === 1 || hp[n] <= 0 ? 1 : 0) : ((z !== 2 || hp[n] <= 0) && !blk[n] ? 1 : 0); // civilians pass gates and breaches (0.69: never active fire)
       }
@@ -3947,31 +3970,59 @@ export class Sim {
         const seed = infected ? (z === 1 || ((z === 2 || z === 3) && hp[i] > 0)) : z === 1;
         if (seed) { field[i] = 0; buckets[0].push(i); pending++; }
       }
-      for (let d = 0; pending > 0; d++) {
-        const b = buckets[d % RING];
-        while (b.length) {
-          const c = b.pop()!; pending--;
-          if (field[c] !== d) continue; // stale entry
+      flood(field, buckets, pending);
+    };
+    run(this.civField, false);
+    this.civFieldDirty = false; this.civBuild = null; // (a full build supersedes a spread one in progress)
+    this.fieldDirs(this.civField, this.civDir);
+    if (civOnly) return; // 0.69: fire changed only what civilians may walk
+    run(this.infField, true);
+    this.fieldDirs(this.infField, this.infDir);
+    // 0.71.2: swimmers' field = the infected's, with water open. Opening water only ever shortens routes, and any new
+    // step touches or cuts a corner of a water cell, so relaxing outward from the cells beside water is exact.
+    const inf = this.infField, sw = this.swimField, swd = this.swimDir, tile = this.map.tile, zone = this.inZone, hp = this.wallHp;
+    sw.set(inf); swd.set(this.infDir);
+    let wet = 0;
+    for (let n = 0; n < cells; n++) if (tile[n] === WATER && (zone[n] === 0 || zone[n] === 1 || hp[n] <= 0)) { pass[n] = 1; wet++; }
+    if (wet) {
+      const buckets: number[][] = Array.from({ length: RING }, () => []);
+      const start: number[] = [], seen = new Uint8Array(cells);
+      for (let n = 0; n < cells; n++) if (tile[n] === WATER && pass[n]) {
+        const x = n % w, y = (n / w) | 0;
+        for (let j = 0; j < 8; j++) { const nx = x + ODX[j], ny = y + ODY[j]; if (nx < 0 || ny < 0 || nx >= w || ny >= H) continue; const c = ny * w + nx; if (!seen[c] && sw[c] !== 65535) { seen[c] = 1; start.push(c); } }
+      }
+      // (the ring only holds RING distances at once: feed the starts in as the distance reaches them)
+      start.sort((p, q) => sw[p] - sw[q] || p - q);
+      const at = start.map(c => inf[c]);
+      let pending = 0, si = 0;
+      for (let d = 0; pending > 0 || si < start.length; d++) {
+        if (pending === 0 && at[si] > d) d = at[si];
+        while (si < start.length && at[si] === d) { if (sw[start[si]] === d) { buckets[d % RING].push(start[si]); pending++; } si++; }
+        const b2 = buckets[d % RING];
+        while (b2.length) {
+          const c = b2.pop()!; pending--;
+          if (sw[c] !== d) continue;
           const cx = c % w, cy = (c / w) | 0;
           for (let j = 0; j < 8; j++) {
-            const nx = cx + ODX[j], ny = cy + ODY[j];
-            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+            const nx = cx + ODX[j], ny = cy + ODY[j]; if (nx < 0 || ny < 0 || nx >= w || ny >= H) continue;
             const n = ny * w + nx;
             if (!pass[n]) continue;
-            if (j >= 4 && (!pass[cy * w + nx] || !pass[ny * w + cx])) continue; // no corner cutting
             const nd = d + (j >= 4 ? DG : FS) + (occS[n] ? OCC : 0);
-            if (nd < field[n] && nd < 65535) { field[n] = nd; buckets[nd % RING].push(n); pending++; }
+            if (nd >= sw[n] || nd >= 65535) continue;
+            if (j >= 4 && (!pass[cy * w + nx] || !pass[ny * w + cx])) continue;
+            sw[n] = nd; buckets[nd % RING].push(n); pending++;
           }
         }
       }
-    };
-    run(this.civField, false, false);
-    this.civFieldDirty = false; this.civBuild = null; // (a full build supersedes a spread one in progress)
-    if (civOnly) { this.fieldDirs(this.civField, this.civDir); return; } // 0.69: fire changed only what civilians may walk
-    run(this.infField, true, false);
-    run(this.swimField, true, true);
+      // directions only where the field, or a neighbor's, differs from the infected's
+      const mark = seen.fill(0); let m = 0; const list = new Int32Array(cells);
+      for (let n = 0; n < cells; n++) if (sw[n] !== inf[n]) {
+        const x = n % w, y = (n / w) | 0;
+        for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) { const c = yy * w + xx; if (!mark[c]) { mark[c] = 1; list[m++] = c; } }
+      }
+      this.fieldDirs(sw, swd, list, 0, m);
+    }
     this.buildDepth();
-    for (const [f, dir] of [[this.civField, this.civDir], [this.infField, this.infDir], [this.swimField, this.swimDir]] as const) this.fieldDirs(f, dir);
     this.buildApcField();
   }
   /** 0.69: start the spread rebuild of the civilians' field (the same rules and order as buildFields' run()).
@@ -4022,10 +4073,7 @@ export class Sim {
     if (b.pending > 0) return;
     if (b.dirI < 0) { b.dirI = 0; if (budget <= 0) return; }
     const end = Math.min(cells, b.dirI + Math.ceil(cells / 3)), dir = b.dir;
-    for (let i = b.dirI; i < end; i++) {
-      if (field[i] === 65535 || field[i] === 0) { dir[2 * i] = 0; dir[2 * i + 1] = 0; continue; }
-      const d = this.downhill(field, i % w, (i / w) | 0); dir[2 * i] = d ? d[0] : 0; dir[2 * i + 1] = d ? d[1] : 0;
-    }
+    this.fieldDirs(field, dir, null, b.dirI, end); // 0.71.2
     b.dirI = end;
     if (end < cells) return;
     const of = this.civField, od = this.civDir; // swap in; the old buffers become the next build's
@@ -4034,11 +4082,28 @@ export class Sim {
     this.civBuild = null;
     this.civBuildsDone++;
   }
-  private fieldDirs(f: Uint16Array, dir: Float32Array) {
-    const cells = this.w * this.h;
-    for (let i = 0; i < cells; i++) {
-      if (f[i] === 65535 || f[i] === 0) { dir[2 * i] = 0; dir[2 * i + 1] = 0; continue; }
-      const d = this.downhill(f, i % this.w, (i / this.w) | 0); dir[2 * i] = d ? d[0] : 0; dir[2 * i + 1] = d ? d[1] : 0;
+  /** The direction down `f` for every cell: downhill() on each, written out flat (0.71.2; the same sums in the same
+   *  order, so the same floats: test/fields.test.ts). `only`: cells only[from..to), else from..to. */
+  private fieldDirs(f: Uint16Array, dir: Float32Array, only: Int32Array | null = null, from = 0, to = this.w * this.h) {
+    const w = this.w, h = this.h;
+    for (let q = from; q < to; q++) {
+      const i = only ? only[q] : q, f0 = f[i];
+      if (f0 === 65535 || f0 === 0) { dir[2 * i] = 0; dir[2 * i + 1] = 0; continue; }
+      const x = i % w, y = (i / w) | 0;
+      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) { const d = this.downhill(f, x, y); dir[2 * i] = d ? d[0] : 0; dir[2 * i + 1] = d ? d[1] : 0; continue; }
+      const n = f[i - w], west = f[i - 1], e = f[i + 1], s = f[i + w];
+      let gx = 0, gy = 0, v = 0;
+      // (f < f0 also rules out 65535; a diagonal needs both its straight neighbors on the field)
+      v = f[i - w - 1]; if (v < f0 && west !== 65535 && n !== 65535) { v = (f0 - v) / 1.414; gx -= v; gy -= v; }
+      if (n < f0) gy -= f0 - n;
+      v = f[i - w + 1]; if (v < f0 && e !== 65535 && n !== 65535) { v = (f0 - v) / 1.414; gx += v; gy -= v; }
+      if (west < f0) gx -= f0 - west;
+      if (e < f0) gx += f0 - e;
+      v = f[i + w - 1]; if (v < f0 && west !== 65535 && s !== 65535) { v = (f0 - v) / 1.414; gx -= v; gy += v; }
+      if (s < f0) gy += f0 - s;
+      v = f[i + w + 1]; if (v < f0 && e !== 65535 && s !== 65535) { v = (f0 - v) / 1.414; gx += v; gy += v; }
+      const l = hyp(gx, gy);
+      if (l < 1e-6) { dir[2 * i] = 0; dir[2 * i + 1] = 0; } else { dir[2 * i] = gx / l; dir[2 * i + 1] = gy / l; }
     }
   }
   private buildApcField() {
@@ -5925,6 +5990,7 @@ export class Sim {
           const a = r() * 6.283, d = 6 + r() * 10;
           const x = (fx + Math.cos(a) * d) | 0, y = (fy + Math.sin(a) * d) | 0;
           if (x < 0 || y < 0 || x >= this.w || y >= this.h || !walkable(this.map.tile[this.idx(x, y)])) continue;
+          if (spec.hose && !this.engineLeashOk(x, y)) continue; // 0.71.2: a Fire Engine backs off along the zone, not away from it
           const sc = this.countInf(x + 0.5, y + 0.5, 6, 40) * 10 + (this.civField[this.idx(x, y)] === 65535 ? 50 : (this.civField[this.idx(x, y)] / FIELD_STEP) * 0.05)
             + (49 - this.openness(x, y)) * 0.8; // dead ends and corners are traps
           if (sc < bs) { bs = sc; best = this.idx(x, y); }

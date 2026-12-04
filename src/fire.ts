@@ -73,7 +73,7 @@ export function disc(sim: GridHost, x: number, y: number, r: number): Int32Array
 export function light(g: FireGrid, sim: FuelHost, cells: ArrayLike<number>, seconds: number | ((c: number) => number), src: FireSrc, rand: () => number): void {
   const si = g.srcs.length;
   g.srcs.push(src); g.lit++;
-  const tile = sim.map.tile, mine: number[] = [];
+  const tile = sim.map.tile, mine: number[] = []; let dried = false;
   for (let j = 0; j < cells.length; j++) {
     const c = cells[j];
     if (!walkable(tile[c]) && g.fuel[c] !== FUEL_BLD) continue;
@@ -83,8 +83,9 @@ export function light(g: FireGrid, sim: FuelHost, cells: ArrayLike<number>, seco
     const q = Math.min(255, Math.max(1, Math.round((sec * (0.85 + 0.3 * rand())) / C.FIRE_Q)));
     if (g.t[c] === 0) push(g, c);
     if (q >= g.t[c]) { g.t[c] = q; g.src[c] = si; }
-    g.wet[c] = 0; // 0.71: the player's own fire lights a wet cell and dries it (left on the wet list, dryTick drops it)
+    if (g.wet[c]) { g.wet[c] = 0; dried = true; } // 0.71: the player's own fire lights a wet cell and dries it
   }
+  if (dried) { let m = 0; for (let j = 0; j < g.wetN; j++) if (g.wet[g.wetList[j]]) g.wetList[m++] = g.wetList[j]; g.wetN = m; } // (off the list too: soaked again, it is listed once)
   src.cells = Int32Array.from(mine);
   if (mine.length) grow(g, sim.w, mine);
 }
