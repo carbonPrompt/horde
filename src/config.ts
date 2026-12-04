@@ -588,7 +588,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.71.3";
+export const VERSION = "0.71.4";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -764,6 +764,8 @@ export let FIRE_Q = 1, FIRE_TICK_S = 1, AFTERBURN_S = 2, AFTERBURN_DPS = 60, FIR
 export let HEAT_DPS_2 = 30, HEAT_DPS_3 = 10, CIV_HEAT_HP = 100;
 /** 0.71.3: people's routes treat cells within HEAT_CLOSE of the flames as closed, and they don't step closer once inside. */
 export let HEAT_CLOSE = 1;
+/** 0.71.4: soldiers on foot keep out of fire and every cell its heat hurts in (HEAT_DPS_2 reaches 2 cells): routes and steps. */
+export let FOOT_HEAT_CLOSE = 2;
 /** 0.71.3: a soldier with nobody shooting, biting or burning them for SOLDIER_REGEN_QUIET_S heals SOLDIER_REGEN_HPS a
  *  second (the squad's medic), up to SOLDIER_REGEN_CAP of full health, never all the way. Vehicles don't heal. */
 export let SOLDIER_REGEN_HPS = 1, SOLDIER_REGEN_CAP = 0.8, SOLDIER_REGEN_QUIET_S = 10;
@@ -1419,6 +1421,7 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   HEAT_DPS_3: [() => HEAT_DPS_3, v => { HEAT_DPS_3 = v; }],
   CIV_HEAT_HP: [() => CIV_HEAT_HP, v => { CIV_HEAT_HP = v; }],
   HEAT_CLOSE: [() => HEAT_CLOSE, v => { HEAT_CLOSE = v; }],
+  FOOT_HEAT_CLOSE: [() => FOOT_HEAT_CLOSE, v => { FOOT_HEAT_CLOSE = v; }],
   SOLDIER_REGEN_HPS: [() => SOLDIER_REGEN_HPS, v => { SOLDIER_REGEN_HPS = v; }],
   SOLDIER_REGEN_CAP: [() => SOLDIER_REGEN_CAP, v => { SOLDIER_REGEN_CAP = v; }],
   SOLDIER_REGEN_QUIET_S: [() => SOLDIER_REGEN_QUIET_S, v => { SOLDIER_REGEN_QUIET_S = v; }],

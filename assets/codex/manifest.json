@@ -112,7 +112,7 @@
   "h": 218
  },
  "clip-troops-fortify": {
-  "version": "0.71.3",
+  "version": "0.71.4",
   "rev": 2,
   "recipeHash": "44b160bff3aa",
   "bytes": 186927,
@@ -176,10 +176,10 @@
   "h": 262
  },
  "fire-charge-line": {
-  "version": "0.71.3",
+  "version": "0.71.4",
   "rev": 2,
   "recipeHash": "126381ae1c29",
-  "bytes": 28954,
+  "bytes": 28675,
   "w": 960,
   "h": 262
  },
@@ -192,26 +192,26 @@
   "h": 262
  },
  "fire-napalm-street": {
-  "version": "0.71.3",
+  "version": "0.71.4",
   "rev": 2,
   "recipeHash": "80212fb56d6c",
-  "bytes": 13793,
+  "bytes": 13729,
   "w": 960,
   "h": 262
  },
  "fire-road-holds": {
-  "version": "0.71.3",
+  "version": "0.71.4",
   "rev": 1,
   "recipeHash": "5ed4a3526a3b",
-  "bytes": 18421,
+  "bytes": 17629,
   "w": 960,
   "h": 262
  },
  "fire-spread-block": {
-  "version": "0.71.3",
+  "version": "0.71.4",
   "rev": 1,
   "recipeHash": "3fd5bf100ae5",
-  "bytes": 27237,
+  "bytes": 27304,
   "w": 960,
   "h": 262
  },

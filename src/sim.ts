@@ -112,6 +112,7 @@ export interface Unit {
   movedT?: number; // 0.33: when it last moved
   lastX?: number; lastY?: number; headX?: number; headY?: number; // 0.32: where a vehicle is heading (people clear its path)
   goal?: number; nav?: Uint16Array; thinkT?: number; reloadT?: number;
+  navFire?: boolean; navVer?: number; // 0.71.4: a foot squad's route was built around fire, and against which fireNavVer
   // 0.45: orders. cmd: the player has commanded it (it no longer hunts on its own); holdAt: where it holds once its
   // queue is empty; standby: holds fire; recallOrders: its queue while Recall has it.
   orders?: Order[]; cmd?: boolean; standby?: boolean; holdAt?: [number, number];
@@ -488,6 +489,7 @@ export class Sim {
   c4 = new Set<number>(); // bridge ids with a charge planted
   demo = new Set<number>(); // 0.38: building demolition charges, by the cell they were planted on
   demoBlown = new Set<number>();
+  fireNavVer = 0; // 0.71.4: counts fire changes that move routes (foot squads re-plan around fire when it changes)
   fireRoute = new Set<number>(); fireAsk: number[] = []; // 0.69: blocks cleared for a way around active fire; blocks asked for, in order
   fireCh = new Set<number>(); fireChLit = new Set<number>(); // 0.69: fire charges, by the cell they were planted on; the ones lit
   guardPosts: { i: number; cd: number; dead: number }[] = []; // 0.38: armed guards on the wall walk
@@ -729,6 +731,10 @@ export class Sim {
   unitPass(i: number) {
     return walkable(this.map.tile[i]) && !(this.inZone[i] === 2 && this.wallHp[i] > 0);
   }
+  /** 0.71.4: a cell soldiers on foot won't route through or step into: burning, or close enough for the heat to hurt. */
+  hotFoot(i: number) { return this.fire.t[i] > 0 || this.fire.heat[i] <= C.FOOT_HEAT_CLOSE; }
+  /** 0.71.4: a squad walking the streets (paratroopers, Troops, militia): it keeps out of fire. Vehicles drive through. */
+  footUnit(u: Unit) { return !!u.soldiers && C.UNITS[u.kind].mobile?.nav === "road"; }
   /** 0.27: direct-fire units on the ground (and the gunboat) can't shoot through a standing wall;
    *  artillery, rooftop units and aircraft fire over it. */
   blockedByWalls(kind: string) {
@@ -2337,6 +2343,7 @@ export class Sim {
   /** 0.69: active fire changed inside the box: detours there start over and doorstep routes there rebuild (0.70: only
    *  the ones whose windows the box touches, so a spreading front elsewhere leaves them be). */
   private fireNavChanged(x0: number, y0: number, x1: number, y1: number) {
+    this.fireNavVer++;
     const nav = navOf(this);
     for (const b of [...this.fireRoute]) if (nav.blockTouches(b, x0, y0, x1, y1)) this.fireRoute.delete(b);
     nav.dropTouching(x0, y0, x1, y1);
@@ -4204,10 +4211,10 @@ export class Sim {
 
   /** Smooth direction down a distance field at (x,y): a weighted sum over the 8 neighbors, so crowds spread
    *  over the whole street instead of marching in one line. Returns [dx,dy] or null at the goal / off-field. */
-  private downhill(field: Uint16Array, x: number, y: number): [number, number] | null {
+  private downhill(field: Uint16Array, x: number, y: number, tie = false): [number, number] | null {
     const f0 = field[this.idx(x, y)];
     if (f0 === 65535 || f0 === 0) return null;
-    let gx = 0, gy = 0;
+    let gx = 0, gy = 0, bx = 0, by = 0, bf = f0;
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const nx = x + dx, ny = y + dy;
@@ -4217,8 +4224,10 @@ export class Sim {
       if (dx && dy && (field[this.idx(x + dx, y)] === 65535 || field[this.idx(x, y + dy)] === 65535)) continue;
       const wgt = (f0 - f) / (dx && dy ? 1.414 : 1);
       gx += dx * wgt; gy += dy * wgt;
+      if (f < bf) { bf = f; bx = dx; by = dy; }
     }
     const l = hyp(gx, gy);
+    if (tie && l < 1e-6 && (bx || by)) { const m = hyp(bx, by); return [bx / m, by / m]; } // 0.71.4: a unit's two equal ways around (a fire, a block) cancel out: take the first (people's fields unchanged)
     return l < 1e-6 ? null : [gx / l, gy / l];
   }
 
@@ -5674,19 +5683,21 @@ export class Sim {
       const hd: [number, number] = u.headX !== undefined ? [u.headX, u.headY ?? 0] : [0, 1], living = u.soldiers.filter(so => so.alive);
       const moving = u.movedT !== undefined && this.time - u.movedT < 0.6; // halted: close up into a wedge
       const narrow = moving && (this.streetWidth(cx, cy, hd) < 4 || this.civNear(cx, cy, 2.5, 8) >= 8);
-      const form = fireTeamForm(hd[0], hd[1], living.length, narrow);
+      const form = fireTeamForm(hd[0], hd[1], living.length, narrow), hot = this.fire.n > 0 && this.footUnit(u);
       let li = 0;
       u.soldiers.forEach((so) => {
         if (!so.alive) return;
         const [fx, fy] = form[li++];
         let tx = cx + fx, ty = cy + fy;
-        if (!this.openAt(tx, ty)) { tx = cx; ty = cy; }
+        if (!this.openAt(tx, ty) || (hot && this.hotFoot(this.idx(tx | 0, ty | 0)))) { tx = cx; ty = cy; } // 0.71.4: no slot in the heat
         const dx = tx - so.x, dy = ty - so.y, d = hyp(dx, dy);
         if (d < 0.05) return;
         const k = Math.min(1, sp / d), nx = so.x + dx * k, ny = so.y + dy * k;
-        if (this.openAt(nx, ny)) { so.x = nx; so.y = ny; }
-        else if (this.openAt(nx, so.y)) so.x = nx;
-        else if (this.openAt(so.x, ny)) so.y = ny;
+        const open = !hot || this.hotFoot(this.idx(so.x | 0, so.y | 0)) ? (x: number, y: number) => this.openAt(x, y) // (in the heat already: any way out)
+          : (x: number, y: number) => this.openAt(x, y) && !this.hotFoot(this.idx(x | 0, y | 0)); // 0.71.4: never a step into the heat
+        if (open(nx, ny)) { so.x = nx; so.y = ny; }
+        else if (open(nx, so.y)) so.x = nx;
+        else if (open(so.x, ny)) so.y = ny;
         // cut off behind a building corner for a while: they catch up along the squad's route (rejoin at its point)
         so.lag = d > 3 ? (so.lag ?? 0) + dt : 0;
         if (so.lag > 2) { so.x = cx; so.y = cy; so.lag = 0; }
@@ -5899,13 +5910,20 @@ export class Sim {
     if (goal === u.goal && (air || u.nav)) return;
     if (air) { u.goal = goal; return; }
     this.navTo(u, goal);
-    if (o && o.k !== "escort" && this.cutOff(u)) { // walled off, a blown bridge, another stretch of water: drop it, say so, go on
+    if (o && o.k !== "escort" && this.cutOff(u) && !(u.navFire && this.fireOnlyCut(u, goal))) { // 0.71.4: cut off by fire only: wait it out // walled off, a blown bridge, another stretch of water: drop it, say so, go on
       this.orderLog.push(`${C.UNITS[u.kind].name} can't get there.`);
       u.orders = u.orders.slice(1);
       if (!u.orders.length) u.holdAt = [u.x | 0, u.y | 0];
       u.goal = undefined;
       this.planOrders(u);
     }
+  }
+  /** 0.71.4: the route is cut only by fire: there is one without it (the fire-aware route is put back). */
+  private fireOnlyCut(u: Unit, goal: number): boolean {
+    this.navTo(u, goal, false);
+    const cut = this.cutOff(u);
+    this.navTo(u, goal, true);
+    return !cut;
   }
   /** 0.45: no route from the unit's cell (or any cell next to it) to its goal. */
   private cutOff(u: Unit): boolean {
@@ -5917,14 +5935,15 @@ export class Sim {
     return true;
   }
 
-  private navTo(u: Unit, goal: number) {
+  private navTo(u: Unit, goal: number, fire = this.fire.n > 0 && this.footUnit(u)) {
     const water = C.UNITS[u.kind].mobile!.nav === "water";
+    u.navFire = fire; u.navVer = this.fireNavVer; // 0.71.4
     const f = u.nav ?? (u.nav = new Uint16Array(this.w * this.h));
     f.fill(65535);
     const q = this.navQ ?? (this.navQ = new Int32Array(this.w * this.h));
     let qh = 0, qt = 0;
-    f[goal] = 0; q[qt++] = goal;
-    const ok = (n: number) => { const t = this.map.tile[n]; return water ? (t === WATER || t === BRIDGE) : this.unitPass(n); };
+    if (!fire || !this.hotFoot(goal)) { f[goal] = 0; q[qt++] = goal; } // 0.71.4: a goal in the fire or its heat: no route (they wait)
+    const ok = (n: number) => { const t = this.map.tile[n]; return water ? (t === WATER || t === BRIDGE) : this.unitPass(n) && !(fire && this.hotFoot(n)); };
     // search far enough to reach the unit (a strike order can be across the map), not the whole map every time
     const maxD = Math.min(65000, Math.max(400, (Math.abs((goal % this.w) - u.x) + Math.abs(((goal / this.w) | 0) - u.y)) * 2 + 100));
     while (qh < qt) {
@@ -5995,8 +6014,10 @@ export class Sim {
       return;
     }
     u.thinkT = (u.thinkT ?? 0) - dt;
+    const foot = this.footUnit(u), hotF = foot && this.fire.n > 0; // 0.71.4: soldiers on foot keep out of fire and its heat
     if (u.thinkT <= 0) {
       u.thinkT = 1.5;
+      if (foot && u.nav && u.goal !== undefined && u.navVer !== this.fireNavVer && (this.fire.n > 0 || u.navFire)) this.navTo(u, u.goal); // 0.71.4: the fire moved: a new way around it
       const rtb = u.kind === "apc" || u.kind === "tank" || u.kind === "police" || u.kind === "militia"; // 0.65: these come home for ammo
       const low = u.ammo !== Infinity && u.ammo + (u.reserve ?? 0) < spec.ammo * (rtb ? C.AMMO_RTB : 0.15); // 0.60: spares count
       const hurt = mob.hp !== Infinity && u.hp! < mob.hp * 0.35;
@@ -6034,7 +6055,8 @@ export class Sim {
           const a = r() * 6.283, d = 6 + r() * 10;
           const x = (fx + Math.cos(a) * d) | 0, y = (fy + Math.sin(a) * d) | 0;
           if (x < 0 || y < 0 || x >= this.w || y >= this.h || !walkable(this.map.tile[this.idx(x, y)])) continue;
-          if (spec.hose && !this.engineLeashOk(x, y)) continue; // 0.71.2: a Fire Engine backs off along the zone, not away from it
+          if (spec.hose && !this.engineLeashOk(x, y)) continue;
+          if (hotF && this.hotFoot(this.idx(x, y))) continue; // 0.71.4: not into the fire // 0.71.2: a Fire Engine backs off along the zone, not away from it
           const sc = this.countInf(x + 0.5, y + 0.5, 6, 40) * 10 + (this.civField[this.idx(x, y)] === 65535 ? 50 : (this.civField[this.idx(x, y)] / FIELD_STEP) * 0.05)
             + (49 - this.openness(x, y)) * 0.8; // dead ends and corners are traps
           if (sc < bs) { bs = sc; best = this.idx(x, y); }
@@ -6055,6 +6077,7 @@ export class Sim {
           if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
           const t = this.map.tile[this.idx(x, y)];
           if (!air && (water ? t !== WATER : !walkable(t))) continue;
+          if (hotF && this.hotFoot(this.idx(x, y))) continue; // 0.71.4: nothing worth walking into the fire for
           const sc = this.countInf(x + 0.5, y + 0.5, u.range * 0.8, 60) + 2 * this.countInf(x + 0.5, y + 0.5, u.range * 0.8, 30, true);
           if (sc > bs) { bs = sc; best = this.idx(x, y); }
         }
@@ -6083,6 +6106,7 @@ export class Sim {
       if (o && o.k !== "escort" && arrived(o, fx, fy)) { this.planOrders(u); u.thinkT = 1.5; }
     }
     const ordMove = !!u.cmd && u.orders?.[0]?.k === "move"; // 0.45: a plain move never stops or dodges
+    if (hotF && this.hotFoot(mIdx)) { const e = this.fireEscape(cx, cy); if (e) { this.footStep(u, e, sp); return; } } // 0.71.4: in the heat: out first
     if (mob.nav === "air") { // flies straight to its goal (or home to its post to rearm)
       if (u.cmd) { if (u.ai === "hunt" && !ordMove && this.nearest(fx, fy, u.range * 0.75, INF, 255, 120) >= 0) return; }
       else if (u.ai === "hunt" && hyp(fx - u.post![0], fy - u.post![1]) < mob.leash * 0.6 && this.nearest(fx, fy, u.range * 0.75, INF, 255, 120) >= 0) return;
@@ -6099,7 +6123,7 @@ export class Sim {
     if (u.ai === "supply") { // 0.60: to the wait spot, then stand still (it still shoots what comes into range)
       if (u.waitingSupply || !u.waitAt) return;
       if (hyp(fx - u.waitAt[0] - 0.5, fy - u.waitAt[1] - 0.5) < 1.2) { u.waitingSupply = true; return; }
-      d = u.nav ? this.downhill(u.nav, cx, cy) : null;
+      d = u.nav ? this.downhill(u.nav, cx, cy, true) : null;
       if (!d) { // no way there: wait here if an engineer can reach it, else back to fighting (review I4)
         if (inEngineerReach(this, cx, cy)) u.waitingSupply = true; else { u.ai = "hunt"; u.waitAt = undefined; u.supplyAgainT = this.time + C.SUPPLY_RETRY_S; }
         return;
@@ -6109,7 +6133,7 @@ export class Sim {
         if (u.ai === "leave") { u.hp = -1; if (!u.parentUnit) this.unitsLost--; return; } // evacuated, not lost
         u.ai = "reload"; u.reloadT = C.APC_RELOAD_S; return;
       }
-      d = this.downhill(this.apcField, cx, cy);
+      d = this.downhill(this.apcField, cx, cy, true);
       if (!d && u.ai === "home") {
         if (this.apcField[this.idx(cx, cy)] === 65535) { u.ai = "hunt"; u.thinkT = 1.5; return; } // 0.27: walled out: holds out there, a supply drop can rearm it
         u.ai = "reload"; u.reloadT = C.APC_RELOAD_S; return;
@@ -6120,12 +6144,12 @@ export class Sim {
       // Kite: infected closing in, back off while shooting, never into a corner.
       if (u.ai === "hunt" && mob.hp !== Infinity && !ordMove) {
         const near = this.nearest(fx, fy, transit ? 2.5 : u.range * C.KITE_R, INF, 255, 120);
-        if (near >= 0) { const k = this.kiteStep(fx, fy, near, sp); if (k) { u.x += k[0]; u.y += k[1]; u.kiting = true; } return; }
+        if (near >= 0) { const k = this.kiteStep(fx, fy, near, sp, hotF); if (k) { u.x += k[0]; u.y += k[1]; u.kiting = true; } return; }
       }
       u.kiting = false;
       // Hold still while there is something to shoot (and nothing about to swarm it).
       if (u.ai === "hunt" && !transit && this.nearestSeen(fx, fy, u.range * 0.75, this.blockedByWalls(u.kind), this.sightLine(u.kind) ? this.eyeOf(u) : -1) >= 0) return; // 0.33: only what it can see
-      if (u.nav && u.goal !== undefined) d = this.downhill(u.nav, cx, cy);
+      if (u.nav && u.goal !== undefined) d = this.downhill(u.nav, cx, cy, true);
       const eo = u.cmd ? u.orders?.[0] : undefined; // 0.45: close enough to the family it guards: stand with them
       if (eo?.k === "escort") { const c = this.escortCenter(eo.who!); if (c && hyp(fx - c[0], fy - c[1]) < ESCORT_R) d = null; }
     }
@@ -6136,7 +6160,8 @@ export class Sim {
     const okc = (x: number, y: number) => { const i = this.idx(Math.min(this.w - 1, Math.max(0, (x + 0.5) | 0)), Math.min(this.h - 1, Math.max(0, (y + 0.5) | 0))), t = this.map.tile[i]; return water ? (t === WATER || t === BRIDGE) : this.unitPass(i); };
     // 0.33: a tank or APC never rolls onto people: it waits for them to step aside
     // (0.33: it can nudge into a person or two at its edge, who then shuffle out; a crowd in front, it waits)
-    const ok = spec.crushSlow === undefined ? okc : (x: number, y: number) => okc(x, y) && this.civOnNewCells(spec.foot, u.x, u.y, x, y) <= C.VEH_NUDGE;
+    const ok0 = spec.crushSlow === undefined ? okc : (x: number, y: number) => okc(x, y) && this.civOnNewCells(spec.foot, u.x, u.y, x, y) <= C.VEH_NUDGE;
+    const ok = !hotF ? ok0 : (x: number, y: number) => ok0(x, y) && !this.hotFoot(this.idx(Math.min(this.w - 1, Math.max(0, (x + 0.5) | 0)), Math.min(this.h - 1, Math.max(0, (y + 0.5) | 0)))); // 0.71.4: never a step into the heat
     if (u.soldiers && !water) d = this.hugWall(u.x + 0.5, u.y + 0.5, d); // 0.52: fire teams walk along building fronts
     const nx = u.x + d[0] * sp, ny = u.y + d[1] * sp;
     const x0 = u.x, y0 = u.y;
@@ -6144,6 +6169,26 @@ export class Sim {
     else if (ok(nx, u.y)) u.x = nx;
     else if (ok(u.x, ny)) u.y = ny;
     if (u.soldiers) { const mx = u.x - x0, my = u.y - y0, l = hyp(mx, my); if (l > 1e-4) { u.headX = mx / l; u.headY = my / l; u.movedT = this.time; } }
+  }
+  /** 0.71.4: the way out of the heat from cell (cx, cy): toward the open neighbor farthest from the flames. */
+  private fireEscape(cx: number, cy: number): [number, number] | null {
+    const h0 = this.fire.t[this.idx(cx, cy)] ? 0 : this.fire.heat[this.idx(cx, cy)];
+    let best: [number, number] | null = null, bh = h0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+      const x = cx + dx, y = cy + dy;
+      if ((!dx && !dy) || x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
+      const i = this.idx(x, y);
+      if (!this.unitPass(i) || this.fire.t[i]) continue;
+      if (this.fire.heat[i] > bh) { bh = this.fire.heat[i]; const l = hyp(dx, dy); best = [dx / l, dy / l]; }
+    }
+    return best;
+  }
+  /** 0.71.4: a foot squad's step out of the heat (sliding along an axis at a building). */
+  private footStep(u: Unit, d: [number, number], sp: number) {
+    const ok = (x: number, y: number) => this.unitPass(this.idx(Math.min(this.w - 1, Math.max(0, (x + 0.5) | 0)), Math.min(this.h - 1, Math.max(0, (y + 0.5) | 0))));
+    const nx = u.x + d[0] * sp, ny = u.y + d[1] * sp, x0 = u.x, y0 = u.y;
+    if (ok(nx, ny)) { u.x = nx; u.y = ny; } else if (ok(nx, u.y)) u.x = nx; else if (ok(u.x, ny)) u.y = ny;
+    const mx = u.x - x0, my = u.y - y0, l = hyp(mx, my); if (l > 1e-4) { u.headX = mx / l; u.headY = my / l; u.movedT = this.time; }
   }
   /** 0.52: in a street wider than 4 cells, lean toward the nearer building front until about one cell off it. */
   private hugWall(x: number, y: number, d: [number, number]): [number, number] {
@@ -6178,13 +6223,14 @@ export class Sim {
   }
 
   /** One step away from infected `t`: the open, uncrowded direction that keeps the most distance. */
-  private kiteStep(fx: number, fy: number, t: number, sp: number): [number, number] | null {
+  private kiteStep(fx: number, fy: number, t: number, sp: number, noHeat = false): [number, number] | null {
     let best: [number, number] | null = null, bs = -Infinity;
     for (let s = 0; s < 12; s++) {
       const a = (s / 12) * 6.2832, cx = Math.cos(a), cy = Math.sin(a);
       const px = fx + cx * 3, py = fy + cy * 3, mx = fx + cx * 1.5, my = fy + cy * 1.5;
       if (px < 0 || py < 0 || px >= this.w || py >= this.h) continue;
       if (!walkable(this.map.tile[this.idx(px | 0, py | 0)]) || !walkable(this.map.tile[this.idx(mx | 0, my | 0)])) continue;
+      if (noHeat && (this.hotFoot(this.idx(px | 0, py | 0)) || this.hotFoot(this.idx(mx | 0, my | 0)))) continue; // 0.71.4: not back into the fire
       const sc = hyp(px - this.ax[t], py - this.ay[t]) * 2 + this.openness(px | 0, py | 0) * 0.25 - this.countInf(px, py, 3, 20) * 3;
       if (sc > bs) { bs = sc; best = [cx * sp, cy * sp]; }
     }

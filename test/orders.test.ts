@@ -177,7 +177,7 @@ test("0.45: a low-ammo unit goes to rearm (0.60: engineers at the wall), then fi
   expect(apc.ammo).toBeGreaterThan(10);
   expect(Math.hypot(apc.x - b[0], apc.y - b[1])).toBeLessThanOrEqual(ARRIVE_R + 0.5);
   expect(apc.orders!.length).toBe(0);
-});
+}, 60000); // (6.4 s late in a full run: over bun's 5 s when the preload default is missed)
 
 test("0.45: an unreachable point: it holds instead of jittering", () => {
   const { s, apc } = withApc();

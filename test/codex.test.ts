@@ -373,7 +373,7 @@ test("0.70: Fire covers spread, fuel and wind; Wind has its own entry, linked fr
   const all = allEntries(), fire = all.find(x => x.id === "fire")!, wind = all.find(x => x.id === "wind");
   expect(wind).toBeDefined();
   expect(wind!.title).toBe("Wind");
-  expect(fire.updated).toBe("0.71.3"); // (0.71: suppression; 0.71.3: heat)
+  expect(fire.updated).toBe("0.71.4"); // (0.71: suppression; 0.71.3: heat; 0.71.4: troops keep out)
   expect(fire.body).toMatch(/spread/i);
   expect(fire.body).toContain("[[wind|");
   expect(fire.body).not.toContain("fire doesn't spread");
@@ -390,10 +390,17 @@ test("0.71: Fire Engine and Water Drops entries exist and Fire links them", () =
   const all = allEntries(), fire = all.find(x => x.id === "fire")!, eng = all.find(x => x.id === "fireengine"), wd = all.find(x => x.id === "waterdrops");
   expect(eng?.title).toBe("Fire Engine"); expect(wd?.title).toBe("Water Drops");
   expect(eng!.since).toBe("0.71.0"); expect(wd!.since).toBe("0.71.0");
-  expect(fire.updated).toBe("0.71.3");
+  expect(fire.updated).toBe("0.71.4");
   expect(fire.body).toContain("[[fireengine|"); expect(fire.body).toContain("[[waterdrops|");
   expect(fire.body).toContain("Every fire can be put out");
   expect(wd!.body).toMatch(/confirm/i);
   expect(wd!.body).toMatch(/knock(ed|s)? (a building fire )?down partway|only knocked down partway/i);
   expect(eng!.body).toMatch(/Support/);
+});
+
+test("0.71.4: Fire and Squads say troops on foot keep out of fire and its heat, vehicles drive through", () => {
+  const all = allEntries(), fire = all.find(x => x.id === "fire")!;
+  expect(fire.body).toContain("Your troops keep out of it");
+  expect(fire.body).toContain("Vehicles drive straight through");
+  expect(all.some(x => x.updated === "0.71.4" && x.body.includes("They go around fire and its heat"))).toBe(true);
 });
