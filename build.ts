@@ -4,6 +4,10 @@ import { VERSION } from "./src/config";
 const out = await Bun.build({ entrypoints: ["src/main.ts"], minify: true, target: "browser" });
 if (!out.success) { console.error(out.logs); process.exit(1); }
 const js = await out.outputs[0].text();
+// 0.73: the route-field worker, a separate bundle started from a Blob URL (src/fieldsPool.ts).
+const wout = await Bun.build({ entrypoints: ["src/fieldsWorker.ts"], minify: true, target: "browser" });
+if (!wout.success) { console.error(wout.logs); process.exit(1); }
+const fieldsWorker = await wout.outputs[0].text();
 // Music: assets/music/title.ogg + battle-1..4.ogg (Ogg Opus), embedded as data URLs when present.
 const music: Record<string, string> = {};
 for (const t of ["title", "battle-1", "battle-2", "battle-3", "battle-4"]) {
@@ -26,7 +30,7 @@ const icon = Buffer.from(await Bun.file("desktop/favicon.png").arrayBuffer()).to
 const html = (await Bun.file("index.html").text())
   .replace("<title>Horde</title>", `<title>Horde</title>\n<link rel="icon" href="data:image/png;base64,${icon}">`)
   .replace("/*BUNDLE*/", () => js.replace(/<\/script/g, "<\\/script"))
-  .replace("/*MUSIC*/", () => `window.HORDE_MUSIC = ${JSON.stringify(music)}; window.HORDE_SFX = ${JSON.stringify(sfx)}; window.HORDE_SPRITES = ${JSON.stringify(sprites)}; window.HORDE_CODEX = ${JSON.stringify(codex)};`);
+  .replace("/*MUSIC*/", () => `window.HORDE_MUSIC = ${JSON.stringify(music)}; window.HORDE_SFX = ${JSON.stringify(sfx)}; window.HORDE_SPRITES = ${JSON.stringify(sprites)}; window.HORDE_CODEX = ${JSON.stringify(codex)}; window.HORDE_FIELDS_WORKER = ${JSON.stringify(fieldsWorker).replace(/<\/script/g, "<\\/script")};`);
 await Bun.write("dist/horde.html", html);
 // Keep the Windows app's version in step with the game's.
 const pkg = await Bun.file("desktop/package.json").json();

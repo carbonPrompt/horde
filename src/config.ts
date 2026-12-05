@@ -573,7 +573,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.72.0";
+export const VERSION = "0.73.0";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -768,6 +768,12 @@ export let WIND_SHIFT_S = 180, WIND_TURN_MAX = 0.785, WIND_STR_CHANGE_P = 0.3;
 /** 0.70: damage a burned-out building cell is left with (gutted: counts nearly whole in the city score, never collapses);
  *  the civilians' field rebuilds at most every FIRE_CIV_REBUILD_S while fire keeps changing. */
 export let FIRE_GUT_DMG = 170, FIRE_CIV_REBUILD_S = 2;
+/** 0.73: a battle's route-field rebuild (walls, gates, breaches, bridges, craters) is built off the main thread and goes
+ *  in this many ticks after the change (0.5 s at 20 Hz): the same tick every run, so replays match. */
+export let FIELD_SWAP_TICKS = 10;
+/** 0.73: the civilians' spread rebuild (fire) does the map in this many pieces a stage (prep, queue, directions): 6 since 0.73
+ *  (3 before; a third of the map's directions in one step stalled a frame after a nuke). */
+export let CIV_BUILD_PARTS = 6;
 /** 0.71 water: how long cells stay wet after an engine sprays them / after a drop; damage to a building cell put out before it burned out. */
 export let WET_SPRAY_S = 90, WET_DROP_S = 120, FIRE_SCORCH_DMG = 60;
 /** 0.71 Fire Engine: hose reach, cells soaked a second, burn seconds one soak takes off, how far outside a zone it may go. */
@@ -1382,7 +1388,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   SOLDIER_REGEN_HPS: [() => SOLDIER_REGEN_HPS, v => { SOLDIER_REGEN_HPS = v; }],
   SOLDIER_REGEN_CAP: [() => SOLDIER_REGEN_CAP, v => { SOLDIER_REGEN_CAP = v; }],
   SOLDIER_REGEN_QUIET_S: [() => SOLDIER_REGEN_QUIET_S, v => { SOLDIER_REGEN_QUIET_S = v; }],
-  FIRE_ROUTES_PER_STEP: [() => FIRE_ROUTES_PER_STEP, v => { FIRE_ROUTES_PER_STEP = v; }],
   FIRE_SPREAD_S: [() => FIRE_SPREAD_S, v => { FIRE_SPREAD_S = v; }],
   FIRE_SPREAD_TRIES: [() => FIRE_SPREAD_TRIES, v => { FIRE_SPREAD_TRIES = v; }],
   FIRE_CELLS_CAP: [() => FIRE_CELLS_CAP, v => { FIRE_CELLS_CAP = v; }],
@@ -1400,17 +1405,26 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   WIND_TURN_MAX: [() => WIND_TURN_MAX, v => { WIND_TURN_MAX = v; }],
   WIND_STR_CHANGE_P: [() => WIND_STR_CHANGE_P, v => { WIND_STR_CHANGE_P = v; }],
   FIRE_GUT_DMG: [() => FIRE_GUT_DMG, v => { FIRE_GUT_DMG = v; }],
-  WET_SPRAY_S: [() => WET_SPRAY_S, v => { WET_SPRAY_S = v; }], WET_DROP_S: [() => WET_DROP_S, v => { WET_DROP_S = v; }],
-  FIRE_SCORCH_DMG: [() => FIRE_SCORCH_DMG, v => { FIRE_SCORCH_DMG = v; }],
-  ENGINE_RANGE_M: [() => ENGINE_RANGE_M, v => { ENGINE_RANGE_M = v; }], ENGINE_CELLS_S: [() => ENGINE_CELLS_S, v => { ENGINE_CELLS_S = v; }],
-  ENGINE_KNOCK_S: [() => ENGINE_KNOCK_S, v => { ENGINE_KNOCK_S = v; }],
-  MAFFS_LEN_MAX: [() => MAFFS_LEN_MAX, v => { MAFFS_LEN_MAX = v; }], MAFFS_W: [() => MAFFS_W, v => { MAFFS_W = v; }],
-  MAFFS_BLD_KNOCK_S: [() => MAFFS_BLD_KNOCK_S, v => { MAFFS_BLD_KNOCK_S = v; }], WATER_KNOCK_DOWN_S: [() => WATER_KNOCK_DOWN_S, v => { WATER_KNOCK_DOWN_S = v; }],
-  WATER_DEATH_P: [() => WATER_DEATH_P, v => { WATER_DEATH_P = v; }],
-  BUCKET_R: [() => BUCKET_R, v => { BUCKET_R = v; }], BUCKET_PICK_R: [() => BUCKET_PICK_R, v => { BUCKET_PICK_R = v; }],
-  BUCKET_STATION_S: [() => BUCKET_STATION_S, v => { BUCKET_STATION_S = v; }], BUCKET_SPEED: [() => BUCKET_SPEED, v => { BUCKET_SPEED = v; }],
-  BUCKET_FILL_S: [() => BUCKET_FILL_S, v => { BUCKET_FILL_S = v; }], FIRE_ENGINE_LEASH_M: [() => FIRE_ENGINE_LEASH_M, v => { FIRE_ENGINE_LEASH_M = v; }],
   FIRE_CIV_REBUILD_S: [() => FIRE_CIV_REBUILD_S, v => { FIRE_CIV_REBUILD_S = v; }],
+  FIELD_SWAP_TICKS: [() => FIELD_SWAP_TICKS, v => { FIELD_SWAP_TICKS = v; }],
+  CIV_BUILD_PARTS: [() => CIV_BUILD_PARTS, v => { CIV_BUILD_PARTS = v; }],
+  WET_SPRAY_S: [() => WET_SPRAY_S, v => { WET_SPRAY_S = v; }],
+  WET_DROP_S: [() => WET_DROP_S, v => { WET_DROP_S = v; }],
+  FIRE_SCORCH_DMG: [() => FIRE_SCORCH_DMG, v => { FIRE_SCORCH_DMG = v; }],
+  ENGINE_RANGE_M: [() => ENGINE_RANGE_M, v => { ENGINE_RANGE_M = v; }],
+  ENGINE_CELLS_S: [() => ENGINE_CELLS_S, v => { ENGINE_CELLS_S = v; }],
+  ENGINE_KNOCK_S: [() => ENGINE_KNOCK_S, v => { ENGINE_KNOCK_S = v; }],
+  FIRE_ENGINE_LEASH_M: [() => FIRE_ENGINE_LEASH_M, v => { FIRE_ENGINE_LEASH_M = v; }],
+  MAFFS_LEN_MAX: [() => MAFFS_LEN_MAX, v => { MAFFS_LEN_MAX = v; }],
+  MAFFS_W: [() => MAFFS_W, v => { MAFFS_W = v; }],
+  MAFFS_BLD_KNOCK_S: [() => MAFFS_BLD_KNOCK_S, v => { MAFFS_BLD_KNOCK_S = v; }],
+  WATER_KNOCK_DOWN_S: [() => WATER_KNOCK_DOWN_S, v => { WATER_KNOCK_DOWN_S = v; }],
+  WATER_DEATH_P: [() => WATER_DEATH_P, v => { WATER_DEATH_P = v; }],
+  BUCKET_R: [() => BUCKET_R, v => { BUCKET_R = v; }],
+  BUCKET_PICK_R: [() => BUCKET_PICK_R, v => { BUCKET_PICK_R = v; }],
+  BUCKET_STATION_S: [() => BUCKET_STATION_S, v => { BUCKET_STATION_S = v; }],
+  BUCKET_SPEED: [() => BUCKET_SPEED, v => { BUCKET_SPEED = v; }],
+  BUCKET_FILL_S: [() => BUCKET_FILL_S, v => { BUCKET_FILL_S = v; }],
   FIRE_SOLDIER_DPS: [() => FIRE_SOLDIER_DPS, v => { FIRE_SOLDIER_DPS = v; }],
   FIRE_VEH_DELAY_S: [() => FIRE_VEH_DELAY_S, v => { FIRE_VEH_DELAY_S = v; }],
   FIRE_VEH_HP_PER_S: [() => FIRE_VEH_HP_PER_S, v => { FIRE_VEH_HP_PER_S = v; }],
@@ -1422,6 +1436,7 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   SPARK_SHELL_P: [() => SPARK_SHELL_P, v => { SPARK_SHELL_P = v; }],
   SPARK_CLUSTER_P: [() => SPARK_CLUSTER_P, v => { SPARK_CLUSTER_P = v; }],
   SPARK_A10_P: [() => SPARK_A10_P, v => { SPARK_A10_P = v; }],
+  FIRE_ROUTES_PER_STEP: [() => FIRE_ROUTES_PER_STEP, v => { FIRE_ROUTES_PER_STEP = v; }],
   NAPALM_LEN_MAX: [() => NAPALM_LEN_MAX, v => { NAPALM_LEN_MAX = v; }],
   NAPALM_W: [() => NAPALM_W, v => { NAPALM_W = v; }],
   NAPALM_S: [() => NAPALM_S, v => { NAPALM_S = v; }],

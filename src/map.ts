@@ -1,6 +1,7 @@
 import { MAP_H, MAP_W } from "./config";
 
-export const ROAD = 0, BUILDING = 1, PARK = 2, WATER = 3, BRIDGE = 4;
+import { ROAD, BUILDING, PARK, WATER, BRIDGE, walkable } from "./tiles";
+export { ROAD, BUILDING, PARK, WATER, BRIDGE, walkable }; // (0.73: defined in tiles.ts)
 // Road / Bridge infrastructure subtypes stored in height[i] when tile[i] is ROAD or BRIDGE:
 export const INFRA_NONE = 0, INFRA_HIGHWAY = 1, INFRA_RAIL = 2, INFRA_STATION = 3;
 
@@ -23,9 +24,6 @@ export function rng(seed: number) {
   };
 }
 
-export function walkable(t: number) {
-  return t === ROAD || t === PARK || t === BRIDGE;
-}
 
 /** A made-up city: a street grid, individual building footprints, parks, a river with bridges, an Interstate highway, and a Mass Transit rail line with stations. */
 export function generateCity(seed: number, w = MAP_W, h = MAP_H): CityMap {

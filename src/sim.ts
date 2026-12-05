@@ -18,6 +18,8 @@ import type { OtherKill } from "./stats";
 import { BRIDGE, BUILDING, CityMap, ROAD, INFRA_HIGHWAY, INFRA_RAIL, INFRA_STATION, PARK, WATER, extractRailLines, generateCity, rng, walkable } from "./map";
 import { decodeCityMap } from "./osm";
 import { navOf } from "./nav";
+import { computeFields, fieldDirs as fieldDirsOf, fieldInputs, FIELD_STEP, FIELD_DIAG, FIELD_OCC, type FieldInputs, type FieldOutputs } from "./fields";
+import { fieldWorkerPost, fieldWorkerTake } from "./fieldsPool";
 import { makeFireGrid, light, disc, tickFire, fireHeatTick, initFuel, spreadTick, windAt, burnSeconds, dryTick, douse, FUEL_NONE, type FireGrid, type FireSrc, type Wind } from "./fire";
 import { REAL_CITY_MAPS } from "./realcities";
 import { realAreaMap } from "./realcity/load";
@@ -125,7 +127,7 @@ export type Phase = "plan" | "battle" | "over";
 export type Entity = { unit: Unit } | { support: Support } | { orbit: Orbit };
 
 /** Something scheduled to happen at battle time `at` (airstrike bombs, fire landing, a para drop). */
-interface Pending { kind: C.AbilityKind | "bomb" | "shell"; at: number; x: number; y: number; x2: number; y2: number; chuteSpawned?: boolean; strike?: number } // 0.57 strike: recorder index
+interface Pending { kind: C.AbilityKind | "bomb" | "shell" | "nuke_fire"; at: number; x: number; y: number; x2: number; y2: number; chuteSpawned?: boolean; strike?: number } // 0.57 strike: recorder index
 export interface Fallout { x: number; y: number; r: number; until: number; strike?: number }
 export interface Blast { x: number; y: number; r: number; t: number; color: string }
 /** 0.28: what a round looks like in flight: small arms, sniper, cannon, shell, rocket. */
@@ -188,7 +190,7 @@ const BUCKET = 4; // cells per spatial bucket
 const ERRAND_HOLD = "hold" as const; // 0.40: an errand says stand here
 /** 0.28: distance-field units. A straight step costs FIELD_STEP, a diagonal FIELD_DIAG (~sqrt 2), and a cell
  *  under a standing ground unit adds FIELD_OCC (walk around it unless it plugs the only way). */
-export const FIELD_STEP = 10, FIELD_DIAG = 14, FIELD_OCC = 300;
+export { FIELD_STEP, FIELD_DIAG, FIELD_OCC }; // (0.73: defined in fields.ts, which a Worker runs too)
 const CB_DX = [1, -1, 0, 0, 1, 1, -1, -1], CB_DY = [0, 0, 1, -1, 1, -1, 1, -1]; // 0.69: civBuildStep's neighbors (as buildFields)
 const BITE_P3 = 1 - Math.pow(1 - C.BITE_CHANCE, 3); // bite checked every 3rd tick
 /** exp(x) for the crowd's pushes, cheap: (1 + x/32)^32, good to a fraction of a percent for x in [-6, 2]. */
@@ -276,6 +278,13 @@ export class Sim {
   sumX: Float32Array; sumY: Float32Array; // 0.28: summed positions per cell, for the sand-grain push inside a cell
   biasC: Float32Array; biasS: Float32Array; // each agent's fixed lean left/right of the field direction (infected only since 0.30)
   fieldDirty = true;
+  /** 0.73: a battle's field rebuild runs as a job: the inputs are copied when it starts and the result goes in on
+   *  tick `due` (from a worker when its answer is back, else built right then from the same inputs: the same fields
+   *  either way, so replays match). Plain data, so a snapshot taken mid-job carries it. */
+  fieldJob: { id: number; due: number; startTick: number; inp: FieldInputs } | null = null;
+  fieldJobs = 0; // 0.73: jobs started this battle (also the next job's id)
+  fieldsReady = false; // 0.73: the fields were built once (the first build, at the battle's start, is done at once)
+  fieldDelay = C.FIELD_SWAP_TICKS; // 0.73: ticks from a job's start to its swap (0: build at once, as before 0.73)
   civFieldDirty = false; // 0.69: a fire event started or ended: only the civilians' field is rebuilt
   /** 0.69: that rebuild runs over several steps into a back buffer (a fixed amount of work per step, so
    *  replays match); people keep the old routes until it is whole, then the buffers swap. */
@@ -283,7 +292,7 @@ export class Sim {
   private civSpare: { f: Uint16Array; dir: Float32Array; pass: Uint8Array } | null = null;
   get civBuilding() { return this.civBuild !== null; }
   civBuildsDone = 0; // 0.70: spread rebuilds of the civilians' field that finished
-  private civBuildT = -Infinity; // 0.70: sim time the last spread rebuild started (FIRE_CIV_REBUILD_S apart)
+  private civBuildT = -Infinity; private civBuildTick = -1; // 0.70: sim time the last spread rebuild started (FIRE_CIV_REBUILD_S apart; 0.73: and its tick)
   fireGutted = 0; // 0.70: building cells burned out by fire
   soldiersBurned = 0; // 0.70: our soldiers killed by fire
   bldFire: Uint8Array | null = null; // 0.70: per buildingId, 1 once any of its cells caught fire
@@ -416,20 +425,6 @@ export class Sim {
   /** 0.28: steps inward from the perimeter for interior cells (0 at walls/gates, 255 = deep or unreachable).
    *  People who just came through a gate keep walking inward at full pace instead of stopping in the doorway. */
   depth: Uint8Array;
-  private buildDepth() {
-    const cells = this.w * this.h, w = this.w, q = new Int32Array(cells);
-    this.depth.fill(255);
-    let qh = 0, qt = 0;
-    for (let i = 0; i < cells; i++) if (this.inZone[i] === 2 || this.inZone[i] === 3) { this.depth[i] = 0; q[qt++] = i; }
-    while (qh < qt) {
-      const c = q[qh++], cx = c % w, d = this.depth[c] + 1;
-      if (d >= C.GATE_CLEAR_DEPTH + 1) continue;
-      for (const n of [cx > 0 ? c - 1 : -1, cx < w - 1 ? c + 1 : -1, c - w, c + w]) {
-        if (n < 0 || n >= cells || this.depth[n] !== 255 || this.inZone[n] !== 1 || !walkable(this.map.tile[n])) continue;
-        this.depth[n] = d; q[qt++] = n;
-      }
-    }
-  }
   /** 0.25: a tank or APC kills every infected under its footprint (its kills) and slows for a moment;
    *  civilians under or right around it make it creep instead (they step aside; it never runs people over). */
   private crushUnder(u: Unit, x0: number, y0: number, x1: number, y1: number, dt: number) {
@@ -2087,7 +2082,7 @@ export class Sim {
     if (this.blown.has(b)) return "Already blown.";
     this.blown.add(b);
     St.event(this.stats, St.SE_BRIDGE, this.time, x, y); // 0.57
-    if (!this.memDir) { if (this.fieldDirty) this.buildFields(); this.memDir = this.infDir.slice(); } // 0.33: what the infected still believe
+    if (!this.memDir) { this.flushFields(); this.memDir = this.infDir.slice(); } // 0.33: what the infected still believe
     const cells = new Set(this.bridges[b]);
     for (const i of cells) { this.map.tile[i] = WATER; this.inZone[i] = 0; if (this.walkMask) this.walkMask[i] = 0; }
     this.navVersion++; // 0.40
@@ -2662,13 +2657,17 @@ export class Sim {
           this.igniteTries(p.x, p.y, C.MOAB_RADIUS, C.BLAST_IGNITE_N * 4, "blast", p.strike ?? -1); // 0.70
           this.hurtWalls(p.x, p.y, C.MOAB_RADIUS, C.MOAB_WALL_DMG);
           this.blasts.push({ x: p.x, y: p.y, r: C.MOAB_RADIUS, t: this.time, color: "#ffcc80" });
+        } else if (p.kind === "nuke_fire") {
+          const R = C.NUKE_RADIUS, Rf = R * C.NUKE_IGNITE_R_MUL;
+          this.igniteDisc(p.x, p.y, Rf, d => d <= R ? C.NUKE_IGNITE_IN : C.NUKE_IGNITE_RING * Math.max(0, 1 - (d - R) / (Rf - R)), "nuke", p.strike ?? -1);
         } else if (p.kind === "nuke") {
           this.nukesUsed++;
           this.areaDamage(p.x, p.y, C.NUKE_RADIUS, 1e9, true, undefined, Infinity, true);
           this.damageTerrain(p.x, p.y, C.NUKE_RADIUS, 255);
           this.hurtWalls(p.x, p.y, C.NUKE_RADIUS, 1e9);
-          { const R = C.NUKE_RADIUS, Rf = R * C.NUKE_IGNITE_R_MUL; // 0.70: the thermal pulse: fires in the blast and well past it
-            this.igniteDisc(p.x, p.y, Rf, d => d <= R ? C.NUKE_IGNITE_IN : C.NUKE_IGNITE_RING * Math.max(0, 1 - (d - R) / (Rf - R)), "nuke", p.strike ?? -1); }
+          // 0.70: the thermal pulse lights fires in the blast and well past it. 0.73: on the next tick, so the blast and
+          // the fires aren't one long step (the frame they share stalled)
+          this.pending.push({ kind: "nuke_fire", at: this.time + 1e-6, x: p.x, y: p.y, x2: 0, y2: 0, strike: p.strike });
           for (let i = this.units.length - 1; i >= 0; i--) { const u = this.units[i]; if (hyp(u.x - p.x, u.y - p.y) <= C.NUKE_RADIUS && u.hp !== -1) u.hp = 0; }
           for (let i = this.supports.length - 1; i >= 0; i--) { const b = this.supports[i]; if (hyp(b.x - p.x, b.y - p.y) <= C.NUKE_RADIUS) { if (b.down) this.liftOff(b, true); this.lostLog.push(b.kind); this.supports.splice(i, 1); } }
           this.fallout.push({ x: p.x, y: p.y, r: C.FALLOUT_RADIUS, until: this.time + C.FALLOUT_S, strike: p.strike });
@@ -3969,106 +3968,39 @@ export class Sim {
    *  cost, not a wall: people and infected walk around a turret, and only squeeze up to one when there is
    *  no other way. Civilians head for the zone interior through gates and breaches; infected head for the
    *  standing perimeter, and through a breach into the interior (a broken wall is a doorway, not the goal). */
-  private buildFields(civOnly = false) {
-    const cells = this.w * this.h, w = this.w, FS = FIELD_STEP, DG = FIELD_DIAG, OCC = FIELD_OCC;
-    const occS = this.occStatic;
-    // Dial's bucket queue: costs are small integers, so a ring of buckets replaces a heap.
-    const RING = DG + OCC + 1;
-    const pass = new Uint8Array(cells);
-    // neighbor offsets: 4 straight then 4 diagonal
-    const ODX = [1, -1, 0, 0, 1, 1, -1, -1], ODY = [0, 0, 1, -1, 1, -1, 1, -1];
-    const NO = [1, -1, w, -w, w + 1, -w + 1, w - 1, -w - 1], H = this.h; // (ODX/ODY as cell offsets)
-    const flood = (field: Uint16Array, buckets: number[][], pending: number) => {
-      for (let d = 0; pending > 0; d++) {
-        const b = buckets[d % RING];
-        while (b.length) {
-          const c = b.pop()!; pending--;
-          if (field[c] !== d) continue; // stale entry
-          const cx = c % w, cy = (c / w) | 0, inner = cx > 0 && cy > 0 && cx < w - 1 && cy < H - 1;
-          for (let j = 0; j < 8; j++) {
-            if (!inner) { const nx = cx + ODX[j], ny = cy + ODY[j]; if (nx < 0 || ny < 0 || nx >= w || ny >= H) continue; }
-            const n = c + NO[j];
-            if (!pass[n]) continue;
-            const nd = d + (j >= 4 ? DG : FS) + (occS[n] ? OCC : 0);
-            if (nd >= field[n] || nd >= 65535) continue;
-            if (j >= 4 && (!pass[c + ODX[j]] || !pass[c + ODY[j] * w])) continue; // no corner cutting
-            field[n] = nd; buckets[nd % RING].push(n); pending++;
-          }
-        }
-      }
-    };
-    const run = (field: Uint16Array, infected: boolean) => {
-      field.fill(65535);
-      const tile = this.map.tile, zone = this.inZone, hp = this.wallHp, blk = this.fire.t;
-      for (let n = 0; n < cells; n++) {
-        const t = tile[n];
-        if (!walkable(t)) { pass[n] = 0; continue; }
-        const z = zone[n];
-        pass[n] = infected ? (z === 0 || z === 1 || hp[n] <= 0 ? 1 : 0) : ((z !== 2 || hp[n] <= 0) && !blk[n] ? 1 : 0); // civilians pass gates and breaches (0.69: never active fire)
-      }
-      const buckets: number[][] = Array.from({ length: RING }, () => []);
-      let pending = 0;
-      for (let i = 0; i < cells; i++) {
-        const z = zone[i];
-        if (!walkable(tile[i])) continue;
-        // Infected aim at the standing perimeter and the interior; civilians at the interior.
-        const seed = infected ? (z === 1 || ((z === 2 || z === 3) && hp[i] > 0)) : z === 1;
-        if (seed) { field[i] = 0; buckets[0].push(i); pending++; }
-      }
-      flood(field, buckets, pending);
-    };
-    run(this.civField, false);
+  private buildFields() {
+    this.adoptFields(computeFields(this.fieldInputsNow(), { civField: this.civField, civDir: this.civDir, infField: this.infField, infDir: this.infDir,
+      swimField: this.swimField, swimDir: this.swimDir, depth: this.depth, apcField: this.apcField }));
     this.civFieldDirty = false; this.civBuild = null; // (a full build supersedes a spread one in progress)
-    this.fieldDirs(this.civField, this.civDir);
-    if (civOnly) return; // 0.69: fire changed only what civilians may walk
-    run(this.infField, true);
-    this.fieldDirs(this.infField, this.infDir);
-    // 0.71.2: swimmers' field = the infected's, with water open. Opening water only ever shortens routes, and any new
-    // step touches or cuts a corner of a water cell, so relaxing outward from the cells beside water is exact.
-    const inf = this.infField, sw = this.swimField, swd = this.swimDir, tile = this.map.tile, zone = this.inZone, hp = this.wallHp;
-    sw.set(inf); swd.set(this.infDir);
-    let wet = 0;
-    for (let n = 0; n < cells; n++) if (tile[n] === WATER && (zone[n] === 0 || zone[n] === 1 || hp[n] <= 0)) { pass[n] = 1; wet++; }
-    if (wet) {
-      const buckets: number[][] = Array.from({ length: RING }, () => []);
-      const start: number[] = [], seen = new Uint8Array(cells);
-      for (let n = 0; n < cells; n++) if (tile[n] === WATER && pass[n]) {
-        const x = n % w, y = (n / w) | 0;
-        for (let j = 0; j < 8; j++) { const nx = x + ODX[j], ny = y + ODY[j]; if (nx < 0 || ny < 0 || nx >= w || ny >= H) continue; const c = ny * w + nx; if (!seen[c] && sw[c] !== 65535) { seen[c] = 1; start.push(c); } }
-      }
-      // (the ring only holds RING distances at once: feed the starts in as the distance reaches them)
-      start.sort((p, q) => sw[p] - sw[q] || p - q);
-      const at = start.map(c => inf[c]);
-      let pending = 0, si = 0;
-      for (let d = 0; pending > 0 || si < start.length; d++) {
-        if (pending === 0 && at[si] > d) d = at[si];
-        while (si < start.length && at[si] === d) { if (sw[start[si]] === d) { buckets[d % RING].push(start[si]); pending++; } si++; }
-        const b2 = buckets[d % RING];
-        while (b2.length) {
-          const c = b2.pop()!; pending--;
-          if (sw[c] !== d) continue;
-          const cx = c % w, cy = (c / w) | 0;
-          for (let j = 0; j < 8; j++) {
-            const nx = cx + ODX[j], ny = cy + ODY[j]; if (nx < 0 || ny < 0 || nx >= w || ny >= H) continue;
-            const n = ny * w + nx;
-            if (!pass[n]) continue;
-            const nd = d + (j >= 4 ? DG : FS) + (occS[n] ? OCC : 0);
-            if (nd >= sw[n] || nd >= 65535) continue;
-            if (j >= 4 && (!pass[cy * w + nx] || !pass[ny * w + cx])) continue;
-            sw[n] = nd; buckets[nd % RING].push(n); pending++;
-          }
-        }
-      }
-      // directions only where the field, or a neighbor's, differs from the infected's
-      const mark = seen.fill(0); let m = 0; const list = new Int32Array(cells);
-      for (let n = 0; n < cells; n++) if (sw[n] !== inf[n]) {
-        const x = n % w, y = (n / w) | 0;
-        for (let yy = Math.max(0, y - 1); yy <= Math.min(H - 1, y + 1); yy++) for (let xx = Math.max(0, x - 1); xx <= Math.min(w - 1, x + 1); xx++) { const c = yy * w + xx; if (!mark[c]) { mark[c] = 1; list[m++] = c; } }
-      }
-      this.fieldDirs(sw, swd, list, 0, m);
-    }
-    this.buildDepth();
-    this.buildApcField();
+    this.fieldDirty = false; this.fieldsReady = true;
+  }
+  private fieldInputsNow(): FieldInputs {
+    return fieldInputs(this.w, this.h, this.map.tile, this.inZone, this.wallHp, this.fire.t, this.occStatic, C.GATE_CLEAR_DEPTH);
+  }
+  private adoptFields(o: FieldOutputs) {
+    this.civField = o.civField; this.civDir = o.civDir; this.infField = o.infField; this.infDir = o.infDir;
+    this.swimField = o.swimField; this.swimDir = o.swimDir; this.depth = o.depth; this.apcField = o.apcField;
+  }
+  /** 0.73: start a field job (the battle's rebuilds after the first): copy what it reads, hand it to the worker. */
+  private fieldJobStart() {
+    const job = { id: ++this.fieldJobs, due: this.tick + this.fieldDelay, startTick: this.tick, inp: this.fieldInputsNow() };
+    this.fieldJob = job;
+    this.fieldDirty = false; this.civFieldDirty = false; // (the job reads the fire as it stands now)
+    fieldWorkerPost(job);
+  }
+  /** 0.73: the job's fields go in: the worker's, if back, else built here from the job's own inputs. A spread rebuild
+   *  of the civilians' field that started before the job read older fire, so this supersedes it; a later one stays. */
+  private fieldJobLand() {
+    const job = this.fieldJob!;
+    this.fieldJob = null;
+    this.adoptFields(fieldWorkerTake(job) ?? computeFields(job.inp));
+    if (this.civBuild && this.civBuildTick <= job.startTick) this.civBuild = null;
+  }
+  /** 0.73: everything up to date now (a job lands early, then any newer change is built at once). For the rare
+   *  callers that need the fields this instant (a bridge blown: what the infected believed). */
+  flushFields() {
+    if (this.fieldJob) this.fieldJobLand();
+    if (this.fieldDirty) this.buildFields();
   }
   /** 0.69: start the spread rebuild of the civilians' field (the same rules and order as buildFields' run()).
    *  The buffers are kept between builds; the work itself is done in civBuildStep. */
@@ -4079,14 +4011,14 @@ export class Sim {
     this.civBuild = { f, dir, pass, buckets: Array.from({ length: FIELD_DIAG + FIELD_OCC + 1 }, () => []), d: 0, pending: 0, dirI: -1, prepI: 0 };
     this.civSpare = null;
     this.civFieldDirty = false;
-    this.civBuildT = this.time;
+    this.civBuildT = this.time; this.civBuildTick = this.tick;
   }
-  /** 0.69: one step's share of the spread rebuild: CIV_BUILD_POPS queue pops, then CIV_BUILD_DIRS cells of directions. */
+  /** 0.69: one step's share of the spread rebuild: the prep, the queue pops, then the directions, each 1/CIV_BUILD_PARTS of the map a step (0.73). */
   private civBuildStep() {
     const b = this.civBuild!, cells = this.w * this.h, w = this.w, h = this.h, FS = FIELD_STEP, DG = FIELD_DIAG, OCC = FIELD_OCC, RING = DG + OCC + 1;
     const field = b.f, pass = b.pass, occS = this.occStatic, ODX = CB_DX, ODY = CB_DY;
     if (b.prepI < cells) { // what can be walked, and the seeds, a third of the map a step
-      const tile = this.map.tile, zone = this.inZone, hp = this.wallHp, blk = this.fire.t, end = Math.min(cells, b.prepI + Math.ceil(cells / 3));
+      const tile = this.map.tile, zone = this.inZone, hp = this.wallHp, blk = this.fire.t, end = Math.min(cells, b.prepI + Math.ceil(cells / C.CIV_BUILD_PARTS));
       for (let n = b.prepI; n < end; n++) {
         const t = tile[n], z = zone[n], wk = walkable(t);
         field[n] = 65535;
@@ -4096,7 +4028,7 @@ export class Sim {
       b.prepI = end;
       return;
     }
-    let budget = Math.ceil(cells / 4);
+    let budget = Math.ceil(cells / (C.CIV_BUILD_PARTS + 1));
     while (b.pending > 0 && budget > 0) {
       const bk = b.buckets[b.d % RING];
       while (bk.length && budget > 0) {
@@ -4117,7 +4049,7 @@ export class Sim {
     }
     if (b.pending > 0) return;
     if (b.dirI < 0) { b.dirI = 0; if (budget <= 0) return; }
-    const end = Math.min(cells, b.dirI + Math.ceil(cells / 3)), dir = b.dir;
+    const end = Math.min(cells, b.dirI + Math.ceil(cells / C.CIV_BUILD_PARTS)), dir = b.dir;
     this.fieldDirs(field, dir, null, b.dirI, end); // 0.71.2
     b.dirI = end;
     if (end < cells) return;
@@ -4130,42 +4062,7 @@ export class Sim {
   /** The direction down `f` for every cell: downhill() on each, written out flat (0.71.2; the same sums in the same
    *  order, so the same floats: test/fields.test.ts). `only`: cells only[from..to), else from..to. */
   private fieldDirs(f: Uint16Array, dir: Float32Array, only: Int32Array | null = null, from = 0, to = this.w * this.h) {
-    const w = this.w, h = this.h;
-    for (let q = from; q < to; q++) {
-      const i = only ? only[q] : q, f0 = f[i];
-      if (f0 === 65535 || f0 === 0) { dir[2 * i] = 0; dir[2 * i + 1] = 0; continue; }
-      const x = i % w, y = (i / w) | 0;
-      if (x === 0 || y === 0 || x === w - 1 || y === h - 1) { const d = this.downhill(f, x, y); dir[2 * i] = d ? d[0] : 0; dir[2 * i + 1] = d ? d[1] : 0; continue; }
-      const n = f[i - w], west = f[i - 1], e = f[i + 1], s = f[i + w];
-      let gx = 0, gy = 0, v = 0;
-      // (f < f0 also rules out 65535; a diagonal needs both its straight neighbors on the field)
-      v = f[i - w - 1]; if (v < f0 && west !== 65535 && n !== 65535) { v = (f0 - v) / 1.414; gx -= v; gy -= v; }
-      if (n < f0) gy -= f0 - n;
-      v = f[i - w + 1]; if (v < f0 && e !== 65535 && n !== 65535) { v = (f0 - v) / 1.414; gx += v; gy -= v; }
-      if (west < f0) gx -= f0 - west;
-      if (e < f0) gx += f0 - e;
-      v = f[i + w - 1]; if (v < f0 && west !== 65535 && s !== 65535) { v = (f0 - v) / 1.414; gx -= v; gy += v; }
-      if (s < f0) gy += f0 - s;
-      v = f[i + w + 1]; if (v < f0 && e !== 65535 && s !== 65535) { v = (f0 - v) / 1.414; gx += v; gy += v; }
-      const l = hyp(gx, gy);
-      if (l < 1e-6) { dir[2 * i] = 0; dir[2 * i + 1] = 0; } else { dir[2 * i] = gx / l; dir[2 * i + 1] = gy / l; }
-    }
-  }
-  private buildApcField() {
-    const cells = this.w * this.h;
-    const q = new Int32Array(cells);
-    // Ground units drive through our own gates; standing walls stop them (0.27).
-    this.apcField.fill(65535);
-    let qh = 0, qt = 0;
-    for (let i = 0; i < cells; i++) if (this.inZone[i] === 1 && walkable(this.map.tile[i])) { this.apcField[i] = 0; q[qt++] = i; }
-    while (qh < qt) {
-      const c = q[qh++], cx = c % this.w, d = this.apcField[c] + 1;
-      for (const n of [cx > 0 ? c - 1 : -1, cx < this.w - 1 ? c + 1 : -1, c - this.w, c + this.w]) {
-        if (n < 0 || n >= cells || this.apcField[n] !== 65535 || !this.unitPass(n)) continue;
-        this.apcField[n] = d; q[qt++] = n;
-      }
-    }
-    this.fieldDirty = false;
+    fieldDirsOf(f, dir, this.w, this.h, only, from, to);
   }
 
   private rebuildBuckets() {
@@ -4273,8 +4170,14 @@ export class Sim {
     } finally { this.inStep = false; }
   }
   private stepPre(dt: number) {
-    this.fieldsBuiltNow = this.fieldDirty;
-    if (this.fieldDirty) this.buildFields();
+    // 0.73: the first build is done at once; later ones run as jobs that swap in fieldDelay ticks after they start
+    // (one at a time: a change during a job starts the next when it lands)
+    this.fieldsBuiltNow = false;
+    if (this.fieldJob && this.tick >= this.fieldJob.due) this.fieldJobLand();
+    if (this.fieldDirty && !this.fieldJob) {
+      this.fieldsBuiltNow = true; // (the fields read the fire now: its heat waits a step)
+      if (!this.fieldsReady || this.fieldDelay <= 0) this.buildFields(); else this.fieldJobStart();
+    }
     else if (this.civFieldDirty && !this.civBuild && this.time - this.civBuildT >= C.FIRE_CIV_REBUILD_S) this.civBuildStart(); // 0.69 (0.70: a running build finishes first, and builds start at most every FIRE_CIV_REBUILD_S)
     if (this.civBuild) this.civBuildStep();
     this.rebuildBuckets();
@@ -4515,6 +4418,7 @@ export class Sim {
     const g = this.fire;
     let i = 0;
     if (!g.n) this.fireSpreadAcc = 0;
+    let spread = false; // 0.73: a spread tick ran this step: the heat refresh waits a step (the two together stalled a frame)
     if (g.n) {
       // 0.70: spread every FIRE_SPREAD_S of game time (an accumulator: the same pace at 4x and 8x, whose ticks are longer);
       // randomness from sim state, so replays match
@@ -4522,6 +4426,7 @@ export class Sim {
         const before = g.n;
         spreadTick(g, this, this.windNow(), rng((Math.imul(this.tick, 2654435761) ^ Math.imul(g.lit + 1, 40503) ^ Math.imul(i, 362437)) >>> 0), C.FIRE_CELLS_CAP);
         if (g.n > before) this.fireLitMark(g.list.subarray(before, g.n));
+        spread = true;
       }
       const every = Math.max(1, Math.round(C.FIRE_TICK_S * C.TICK_HZ));
       if (this.tick % every === 0) tickFire(g, Math.max(1, Math.round(every * dt / C.FIRE_Q)), this.w); // 0.69
@@ -4529,7 +4434,7 @@ export class Sim {
     if (g.wetN) { const every = Math.max(1, Math.round(C.FIRE_TICK_S * C.TICK_HZ)); if (this.tick % every === 0) dryTick(g, Math.max(1, Math.round(every * dt / C.FIRE_Q))); } // 0.71
     if (g.out.length) this.fireDrainOut();
     if (g.doused.length) this.fireDrainDoused(); // 0.71
-    if (g.dirty && !this.fieldsBuiltNow) { const box = fireHeatTick(g, this); if (box) { this.civFieldDirty = true; this.fireNavChanged(box[0], box[1], box[2], box[3]); } } // 0.69
+    if (g.dirty && !this.fieldsBuiltNow && !spread) { const box = fireHeatTick(g, this); if (box) { this.civFieldDirty = true; this.fireNavChanged(box[0], box[1], box[2], box[3]); } } // 0.69
     for (let i = 0; i < C.FIRE_ROUTES_PER_STEP && this.fireAsk.length; i++) { const bid = this.fireAsk.shift()!; this.fireRoute.add(bid); navOf(this).fireBlock(bid); } // 0.69: a few detours a step, built now
     if (this.tick % 20 === 0) { this.refreshAuras(); this.hasPads = this.supports.some(b => b.kind === "evac"); if (this.hasPads) this.buildPadField(); }
     this.stepSupports(dt);

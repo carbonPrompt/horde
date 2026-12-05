@@ -515,7 +515,7 @@ test("terrain & building destruction, air/helo/APC deployment vehicles, supply d
   expect(apc.ammo).toBe(C.UNITS.apc.ammo);
   expect(apc.hp).toBe(900);
   expect(s.supplyCrates.length).toBeGreaterThan(0);
-});
+}, 30000); // 0.73: own time limit (1.8 s alone, past the 5 s default when the bot runs beside the suite)
 
 test("APC autocannon: a second gun with a small blast, on its own timer", () => {
   const s = new Sim(42, { budget: 60_000_000 });
