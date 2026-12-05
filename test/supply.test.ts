@@ -3,10 +3,9 @@ import * as C from "../src/config";
 import { ammoClass, storePoint, pickJob, wantsAuto, useRate, chinookEta, startingStock, autoDefault, crateRounds, cratePrice, engineerPrice } from "../src/supply";
 
 test("ammo classes", () => {
-  for (const k of ["garrison", "sniper", "turret", "police", "militia", "para"] as const) expect(ammoClass(k)).toBe("small");
+  for (const k of ["garrison", "police", "militia", "para"] as const) expect(ammoClass(k)).toBe("small");
   for (const k of ["apc", "tank"] as const) expect(ammoClass(k)).toBe("vehicle");
   for (const k of ["mortar", "howitzer"] as const) expect(ammoClass(k)).toBe("shells");
-  expect(ammoClass("himars")).toBe("rockets");
   for (const k of ["apache", "reaper", "gunboat", "battleship"] as const) expect(ammoClass(k)).toBe(null);
 });
 
@@ -112,9 +111,9 @@ test("battery reloads from reserve", () => {
 test("empty unit pings once", () => {
   const s = mkZ();
   const [x, y] = zoneStreet(s);
-  expect(s.place("turret", x, y)).toBeNull();
+  expect(s.place("garrison", x, y)).toBeNull();
   battle(s);
-  const u = unitAt(s, "turret"); u.deployT = 0; u.ammo = 0; u.reserve = 0;
+  const u = unitAt(s, "garrison"); u.deployT = 0; u.ammo = 0; u.reserve = 0;
   for (let t = 0; t < 5; t += C.DT) s.step(C.DT);
   expect(s.pingLog.filter(p => p.kind === "ammo").length).toBe(1);
   expect(s.stats.ev.k.filter(k => k === SE_OUT_OF_AMMO).length).toBe(1);
@@ -231,9 +230,9 @@ test("depot adds engineers and no drones", () => {
   const s = mkZ(); const [x, y] = zoneStreet(s);
   placeSup(s, "supply");
   expect(s.engineersOf(0).filter(e => e.alive).length).toBe(C.ENGINEERS_FREE + C.ENGINEERS_DEPOT);
-  expect(s.place("turret", x, y)).toBeNull();
+  expect(s.place("garrison", x, y)).toBeNull();
   battle(s);
-  const u = s.units.find(v => v.kind === "turret")!; u.deployT = 0; u.ammo = 1000;
+  const u = s.units.find(v => v.kind === "garrison")!; u.deployT = 0; u.ammo = 1000;
   let drones = 0;
   for (let t = 0; t < 20; t += C.DT) { s.step(C.DT); drones += s.transports.filter(tr => tr.kind === "drone_supply").length; }
   expect(drones).toBe(0);
@@ -322,11 +321,11 @@ test("record has supply totals; career adds supply spent", () => {
 
 test("review I3: a battery is found by its stable id after another unit goes", () => {
   const s = mkZ(); const [x, y] = zoneStreet(s);
-  expect(s.place("turret", x, y)).toBeNull();
+  expect(s.place("garrison", x, y)).toBeNull();
   let placed = false; for (let d = 3; d < 30 && !placed; d++) if (s.place("mortar", x + d, y) === null || s.place("mortar", x, y + d) === null) placed = true;
   expect(placed).toBe(true);
   const m = s.units.find(u => u.kind === "mortar")!, sid = s.sidOf(m);
-  s.units.splice(0, 1); // the turret goes: array indices shift
+  s.units.splice(0, 1); // the squad goes: array indices shift
   expect(s.unitBySid(sid)).toBe(m);
   expect(s.unitBySid(9999)).toBeUndefined();
 });

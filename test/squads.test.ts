@@ -1,4 +1,4 @@
-// 0.49: squads. Garrison 4, Sniper team 2, Paratroopers 5; each soldier a firing point; one Garrison / Sniper team
+// 0.49: squads. Garrison 4, Paratroopers 5 (0.72: the Sniper team retired); each soldier a firing point; one Garrison
 // per building; street bites and turning (rooftops are safe).
 import { expect, test } from "bun:test";
 import { Sim, INF } from "../src/sim";
@@ -8,10 +8,9 @@ import { squadSize, soldierStats, labelBuildings, roofSlots, makeSquad, SQUAD_KI
 
 test("squad sizes", () => {
   expect(squadSize("garrison")).toBe(4);
-  expect(squadSize("sniper")).toBe(2);
   expect(squadSize("para")).toBe(5);
   expect(squadSize("apc")).toBe(0);
-  expect(SQUAD_KINDS).toEqual(["garrison", "sniper", "para", "police", "militia"]); // 0.52: police and militia
+  expect(SQUAD_KINDS).toEqual(["garrison", "para", "police", "militia"]); // 0.52: police and militia
 });
 
 test("a full squad fires what the old single unit fired", () => {
@@ -19,9 +18,6 @@ test("a full squad fires what the old single unit fired", () => {
     const s = soldierStats(k, "rifle");
     expect(squadSize(k) * s.rate * s.damage).toBeCloseTo(C.UNITS[k].rate! * C.UNITS[k].damage!);
   }
-  const sn = soldierStats("sniper", "sniper"), sp = soldierStats("sniper", "spotter");
-  expect(sn.damage).toBe(C.UNITS.sniper.damage!); expect(sn.rate).toBe(C.UNITS.sniper.rate!);
-  expect(sp.damage).toBe(C.SPOTTER_DMG); expect(sp.rate).toBe(C.SPOTTER_RATE);
   expect(soldierStats("para", "rifle").hp).toBeCloseTo(C.UNITS.para.mobile!.hp / 5);
 });
 
@@ -56,8 +52,8 @@ test("roofSlots: n distinct cells on that building", () => {
 });
 
 test("makeSquad: one soldier per slot with stats and names, deterministic", () => {
-  const a = makeSquad("sniper", [[1, 1], [2, 1]], 42), b = makeSquad("sniper", [[1, 1], [2, 1]], 42);
-  expect(a.map(s => s.role)).toEqual(["sniper", "spotter"]);
+  const a = makeSquad("para", [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2]], 42), b = makeSquad("para", [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2]], 42);
+  expect(a.map(s => s.role)).toEqual(["rifle", "grenadier", "rifle", "rifle", "rifle"]);
   expect(a[0].name).toBe(b[0].name);
   expect(a[0].name.length).toBeGreaterThan(3);
   expect(a.every(s => s.alive && s.hp > 0 && s.ammo > 0)).toBe(true);
@@ -99,7 +95,7 @@ function sameBuildingApart(s: Sim, d: number): [[number, number], [number, numbe
   throw new Error("no building that big");
 }
 
-test("0.65: squads share a building when their forts are FORT_SPACING apart; closer is refused, Troops and Snipers together", () => {
+test("0.65: squads share a building when their forts are FORT_SPACING apart; closer is refused", () => {
   expect(C.FORT_SPACING).toBe(8);
   const s = new Sim(42, { budget: 400_000_000 });
   expect(s.setZone(zoneAt(s))).toBeNull();
@@ -109,11 +105,10 @@ test("0.65: squads share a building when their forts are FORT_SPACING apart; clo
   const g = s.units.find(u => u.kind === "garrison")!;
   expect(g.soldiers!.length).toBe(4);
   for (const so of g.soldiers!) expect(s.buildingId[Math.floor(so.y) * s.w + Math.floor(so.x)]).toBe(s.buildingId[a[1] * s.w + a[0]]);
-  // anything closer than FORT_SPACING to either fort is refused, for Snipers too
+  // anything closer than FORT_SPACING to either fort is refused
   const s2 = new Sim(42, { budget: 400_000_000 }); expect(s2.setZone(zoneAt(s2))).toBeNull();
   const [p, q] = sameBuildingApart(s2, 4);
   expect(s2.place("garrison", p[0], p[1])).toBeNull();
-  expect(s2.canPlace("sniper", q[0], q[1])).toBe("Too close to another squad's fort (16 m apart).");
   expect(s2.place("garrison", q[0], q[1])).toBe("Too close to another squad's fort (16 m apart).");
 });
 
@@ -181,10 +176,6 @@ test("each living soldier fires: losing half the Garrison halves its fire", () =
   expect(full.u.soldiers!.reduce((a, so) => a + so.kills, 0)).toBe(full.u.kills);
 }, 120_000);
 
-test("a Sniper team: the sniper fires sniper rounds, the spotter rifle rounds", () => {
-  const { classes } = firing(0, 5, "sniper");
-  expect(classes.size).toBe(2);
-}, 120_000);
 
 test("a Supply Drop refills a paratrooper squad's ammo", () => {
   const s = new Sim(7, { budget: 400_000_000 });
@@ -379,12 +370,12 @@ test("clicking a soldier picks their squad, even away from the squad's point", (
 
 test("soldier card lines", async () => {
   const { soldierCardLines } = await import("../src/squads");
-  const sq = makeSquad("sniper", [[1, 1], [2, 1]], 7);
-  sq[1].kills = 3; sq[1].hp = 60;
-  const lines = soldierCardLines("sniper", sq, sq[1]);
-  expect(lines[0]).toBe(`Pvt. ${sq[1].name}`);
-  expect(lines.slice(1)).toEqual(["Spotter", "Kills 3", `HP 60/${sq[1].hp > 0 ? soldierStats("sniper", "spotter").hp : 0}`, "Squad 2/2"]);
-  expect(soldierCardLines("sniper", sq, sq[0])[1]).toBe("Sniper");
+  const sq = makeSquad("para", [[1, 1], [2, 1]], 7);
+  sq[0].kills = 3; sq[0].hp = 60;
+  const lines = soldierCardLines("para", sq, sq[0]);
+  expect(lines[0]).toBe(`Pvt. ${sq[0].name}`);
+  expect(lines.slice(1)).toEqual(["Rifleman", "Kills 3", `HP 60/${soldierStats("para", "rifle").hp}`, "Squad 2/2"]);
+  expect(soldierCardLines("para", sq, sq[1])[1]).toMatch(/^Grenadier/);
   expect(soldierCardLines("garrison", makeSquad("garrison", [[0, 0], [1, 0], [0, 1], [1, 1]], 1), makeSquad("garrison", [[0, 0]], 1)[0])[1]).toBe("Rifleman");
 });
 
@@ -394,7 +385,6 @@ test("Design ruling: GARRISON_FIRE_MUL scales a Garrison rifleman's damage, nobo
     C.TUNABLE.GARRISON_FIRE_MUL[1](0.5);
     expect(soldierStats("garrison", "rifle").damage).toBe(C.UNITS.garrison.damage! * 0.5);
     expect(soldierStats("para", "rifle").damage).toBe(C.UNITS.para.damage!);
-    expect(soldierStats("sniper", "sniper").damage).toBe(C.UNITS.sniper.damage!);
   } finally { C.TUNABLE.GARRISON_FIRE_MUL[1](was); }
 });
 
@@ -473,13 +463,12 @@ test("0.52.1: a rooftop squad holds one 2x2 sandbag block of its own roof, one s
 });
 
 // ---------- 0.53: Troops anywhere by helicopter, elite Paratroopers with a grenadier ----------
-test("0.53: Troops go on any roof, street or park (inside or outside a zone); Snipers keep the zone rule", () => {
+test("0.53: Troops go on any roof, street or park (inside or outside a zone)", () => {
   const s = new Sim(42, { budget: 400_000_000 });
   s.setZone(zoneAt(s));
   let out: [number, number] | null = null;
   for (let i = 0; i < s.inZone.length && !out; i++) if (s.inZone[i] === 0 && s.map.tile[i] === ROAD) { const x = i % s.w, y = (i / s.w) | 0; if (!s.canPlace("garrison", x, y)) out = [x, y]; }
   expect(out).not.toBeNull();
-  expect(s.canPlace("sniper", out![0], out![1])).toMatch(/inside a safe zone/);
   expect(s.place("garrison", out![0], out![1])).toBeNull();
   expect(C.UNITS.garrison.deploy).toBe(20);
   expect(C.ABILITIES.para.delay).toBe(3);

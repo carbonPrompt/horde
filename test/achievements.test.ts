@@ -78,7 +78,6 @@ const CASES: [string, any, any][] = [
   ["combined_arms", bf({ units: BUILDABLE.map(k => ({ kind: k, kills: 0, lost: false })) }), bf({ units: BUILDABLE.slice(1).map(k => ({ kind: k, kills: 0, lost: false })) })],
   ["top_gun", bf({ units: [{ kind: "tank", kills: 3000, lost: true }] }), bf({ units: [{ kind: "tank", kills: 2999, lost: false }] })],
   ["survivor", bf({ units: [{ kind: "tank", kills: 1000, lost: false }] }), bf({ units: [{ kind: "tank", kills: 5000, lost: true }] })],
-  ["long_shot", bf({ counters: cnt({ longShot: 400 }) }), bf({ counters: cnt({ longShot: 399 }) })],
   ["grenadier", bf({ counters: cnt({ grenadierKills: 200 }) }), bf({ counters: cnt({ grenadierKills: 199 }) })],
   ["strike_airstrike", bf({ strikes: [{ kind: "airstrike", kills: 300, civ: 5, dropKills: 0 }] }), bf({ strikes: [{ kind: "airstrike", kills: 299, civ: 0, dropKills: 0 }, { kind: "firebomb", kills: 900, civ: 0, dropKills: 0 }] })],
   ["strike_para", bf({ strikes: [{ kind: "para", kills: 0, civ: 0, dropKills: 500 }] }), bf({ strikes: [{ kind: "para", kills: 0, civ: 0, dropKills: 250 }, { kind: "para", kills: 0, civ: 0, dropKills: 250 }] })],
@@ -122,11 +121,11 @@ const CASES: [string, any, any][] = [
   ["back_to_school", bf({ ...done, difficulty: "insane", town: town({ schoolKids: 40, schoolKidsSafe: 40 }) }), bf({ ...done, difficulty: "insane", town: town({ schoolKids: 40, schoolKidsSafe: 39 }) })],
 ];
 
-test("124 achievements in the ten groups, ids unique", () => {
-  expect(ACHIEVEMENTS.length).toBe(124); // 0.71: + Air Tanker, Bucket Brigade
-  expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(124);
+test("120 achievements in the ten groups, ids unique", () => {
+  expect(ACHIEVEMENTS.length).toBe(120); // 0.71: + Air Tanker, Bucket Brigade; 0.72: - Sniper, Turret, HIMARS Veteran and Long Shot
+  expect(new Set(ACHIEVEMENTS.map(a => a.id)).size).toBe(120);
   const per = Object.fromEntries(GROUPS.map(g => [g, ACHIEVEMENTS.filter(a => a.group === g).length]));
-  expect(per).toEqual({ Evacuation: 13, Combat: 16, Defense: 12, Destruction: 10, Units: 20, Strikes: 14, Cities: 14, Career: 8, Challenge: 11, People: 6 }); // 0.62: +5 Battle Events
+  expect(per).toEqual({ Evacuation: 13, Combat: 16, Defense: 12, Destruction: 10, Units: 16, Strikes: 14, Cities: 14, Career: 8, Challenge: 11, People: 6 }); // 0.62: +5 Battle Events
 });
 
 test("the 16 achievements from before 0.59 keep their ids", () => {

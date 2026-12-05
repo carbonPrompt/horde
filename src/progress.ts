@@ -8,7 +8,7 @@ export const UNLOCK_XP: Record<string, number> = { // 0.35.1: spaced so bronze o
   howitzer: 400, radio: 400, supply: 600,
   command: 900, police: 900, militia: 900, barrage: 1200,
   battleship: 1600, tank: 2200,
-  himars: 2600, apache: 3200, a10: 3200, reaper: 4000,
+  apache: 3200, a10: 3200, reaper: 4000,
   moab: 4800, tomahawk: 6000, cluster: 7200, gunship: 8300, nuke: 9500,
 };
 

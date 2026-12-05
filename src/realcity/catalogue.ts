@@ -77,7 +77,7 @@ export const CATALOGUE: CitySpec[] = [
     id: "chicago", name: "Chicago, IL", seed: 60601, osmRelation: null, boundaryQuery: "Chicago, Illinois, USA",
     diagonals: ["North Milwaukee Avenue", "North Clark Street", "North Lincoln Avenue", "South Archer Avenue", "North Elston Avenue"],
     seaPoints: [[41.9, -87.58], [41.878, -87.614], [41.892, -87.608], [41.921, -87.626], [41.863, -87.609]], trial: "command", budget: 150_000_000, waveMul: 2.2, sites: 5, speedMul: 1.05,
-    blurb: "The Loop and the river, the lakefront parks, and deep canyon streets with high-rise sniper perches.",
+    blurb: "The Loop and the river, the lakefront parks, and deep canyon streets under high-rise rooftops.",
     areas: [
       { ...a("The Loop and the River", 41.885, -87.635), waveMul: 1.5 }, a("Grant Park", 41.878, -87.621), a("Navy Pier and Streeterville", 41.892, -87.615),
       { ...a("Wrigley Field", 41.9484, -87.6553), waveMul: 1.8 }, a("Lincoln Park", 41.9235, -87.634), a("Museum Campus", 41.863, -87.617),
@@ -103,7 +103,7 @@ export const CATALOGUE: CitySpec[] = [
   },
   {
     id: "miami", name: "Miami, FL", seed: 33131, osmRelation: null, boundaryQuery: "Miami, Florida, USA",
-    diagonals: [], seaPoints: [[25.76, -80.15], [25.775, -80.183], [25.765, -80.186], [25.726, -80.233]], trial: "himars", budget: 80_000_000, waveMul: 1.6, sites: 5, speedMul: 1.05,
+    diagonals: [], seaPoints: [[25.76, -80.15], [25.775, -80.183], [25.765, -80.186], [25.726, -80.233]], trial: "battleship", budget: 80_000_000, waveMul: 1.6, sites: 5, speedMul: 1.05,
     blurb: "Towers on Biscayne Bay, the Miami River and low, packed neighborhoods.",
     areas: [
       a("Downtown and Bayfront Park", 25.775, -80.189), a("Brickell", 25.765, -80.191), a("Little Havana", 25.766, -80.219),

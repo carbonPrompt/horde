@@ -243,15 +243,14 @@ export let UNDER_BUDGET_PCT = 0.6;
 // 0.48: minimap alerts: one per kind per PING_CELL x PING_CELL square every PING_GAP_S; a ring lives PING_LIFE_S
 export let PING_CELL = 24, PING_GAP_S = 10, PING_LIFE_S = 4;
 // 0.49: squads. Soldiers per squad; a "building" is connected rooftop cells, split into pieces of at most
-// BUILDING_MAX_CELLS (square tiles); a Sniper team's spotter carries a rifle.
-export let SQUAD_GARRISON = 4, SQUAD_SNIPER = 2, SQUAD_PARA = 5;
+// BUILDING_MAX_CELLS (square tiles).
+export let SQUAD_GARRISON = 4, SQUAD_PARA = 5;
 /** 0.53: the paratroopers' grenadier (design ruling): an M320 round every GREN_RATE s that bursts GREN_SPLASH cells wide. */
 export let GREN_DMG = 300, GREN_SPLASH = 1.8, GREN_MAX_HITS = 8, GREN_EVERY_S = 2, GREN_AMMO = 12, GREN_MIN_PACK = 3;
 export let SQUAD_POLICE = 3, SQUAD_MILITIA = 4; // 0.52: police and militia are people too (design ruling)
 export let BUILDING_MAX_CELLS = 144;
-export let FORT_SPACING = 8; // 0.65: cells (16 m) between two Troops/Sniper forts; a block holds as many as fit
+export let FORT_SPACING = 8; // 0.65: cells (16 m) between two Troops forts; a block holds as many as fit
 export let SQUAD_SPREAD = 6; // cells from where it was placed that a rooftop squad spreads over
-export let SPOTTER_RATE = 2, SPOTTER_DMG = 100;
 // 0.49: soldiers in the street (Paratroopers) are bitten like people (BITE_CHANCE x SOLDIER_BITE_MUL); rooftop
 // soldiers can't be bitten (design ruling).
 export let SOLDIER_BITE_MUL = 1;
@@ -262,9 +261,9 @@ export let GARRISON_FIRE_MUL = 1;
 export let FORTIFY_S = 8, DISMOUNT_S = 4;
 export let REPAIR_MAX = 3; // 0.50 stopgap: most Repair Yards per battle until engineers (0.52)
 export let SOLDIER_HP = 100; // a rooftop soldier (paratroopers split their squad HP)
-export const SOLDIER_COLOR = "#5ef07a", SNIPER_COLOR = "#ffd54f";
+export const SOLDIER_COLOR = "#5ef07a";
 /** 0.52: every soldier is a green dot; the ring around it says the job (design ruling). Engineers (0.53) get green. */
-export const RING_COLOR: Partial<Record<UnitKind, string>> = { garrison: "#ef4444", sniper: "#facc15", para: "#a855f7", police: "#3b82f6", militia: "#f97316" };
+export const RING_COLOR: Partial<Record<UnitKind, string>> = { garrison: "#ef4444", para: "#a855f7", police: "#3b82f6", militia: "#f97316" };
 export let EXTRACT_MUL = 1.5; // selling mid-battle: the unit sits out 1.5x its deploy time (at least 5 s) before it is pulled out
 export let TROOPS_EXTRACT_S = 10; // 0.53.1: Troops come in slow (20 s) but the bird pulls them out in 10 s (design ruling)
 export let CRUSH_SLOW_S = 0.8; // 0.25: seconds a tank or APC stays slowed after crushing infected
@@ -288,9 +287,11 @@ export let GATE_HP = 1500; // gates let civilians in but break sooner than walls
 export let GATE_CLOSE_S = 4; // 0.30.1: seconds for a gate to close in battle (people step clear first)
 export let GATE_OPEN_S = 3; // 0.30.1: seconds for a wall section to open into a gate in battle
 
-export type UnitKind = "garrison" | "sniper" | "turret" | "mortar" | "howitzer" | "himars" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper" | "para" | "police" | "militia" | "fireengine";
+/** 0.72: units taken out of the game: old saves and records still name them. */
+export const RETIRED_UNITS: Record<string, string> = { sniper: "Sniper", turret: "Turret", himars: "HIMARS" };
+export type UnitKind = "garrison" | "mortar" | "howitzer" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper" | "para" | "police" | "militia" | "fireengine";
 /** Units the player can build directly (paratroopers arrive by ability; police and militia spawn from support buildings). */
-export const BUILDABLE: UnitKind[] = ["garrison", "sniper", "turret", "mortar", "howitzer", "himars", "apc", "tank", "gunboat", "battleship", "apache", "reaper", "fireengine"];
+export const BUILDABLE: UnitKind[] = ["garrison", "mortar", "howitzer", "apc", "tank", "gunboat", "battleship", "apache", "reaper", "fireengine"];
 
 export interface UnitSpec {
   name: string;
@@ -320,7 +321,7 @@ export interface UnitSpec {
   roofBonus: number; // extra cells of range per building height level
   rate: number; // shots per second
   damage: number;
-  ammo: number; // rounds when outside the safe zone (or magazine for turret)
+  ammo: number; // rounds when outside the safe zone 
   reloadsInZone: boolean;
   color: string;
 }
@@ -331,15 +332,6 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
     range: 16, roofBonus: 0.5,
     rate: 8, damage: 100, ammo: 800, reloadsInZone: true, color: "#4fc3f7",
     mobile: { speed: 2.4, hp: 400, leash: 0, nav: "road", flee: 0 }, // 0.50: walks, fortifies roofs, dismounts
-  },
-  sniper: {
-    name: "Sniper", foot: 2, cost: 800_000, deploy: 6, on: "building", range: 22, roofBonus: 2.5,
-    rate: 1.2, damage: 1000, ammo: 80, reloadsInZone: true, color: "#ffd54f",
-    mobile: { speed: 2.4, hp: 200, leash: 0, nav: "road", flee: 0 }, // 0.50
-  },
-  turret: {
-    name: "Turret", hp: 1200, foot: 2, cost: 1_100_000, deploy: 8, on: "ground", range: 14, roofBonus: 0,
-    rate: 16, damage: 60, ammo: 1800, reloadsInZone: false, color: "#ff8a65",
   },
   mortar: {
     name: "Mortar", hp: 800, foot: 2, cost: 1_500_000, deploy: 10, on: "ground", roof: true, range: 48, roofBonus: 0,
@@ -354,10 +346,6 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
     rate: 9, damage: 100, ammo: 300, reloadsInZone: false, color: "#80cbc4",
     cannon: { range: 17, rate: 1.2, damage: 350, splash: 1.4, maxHits: 6 },
     mobile: { speed: 7, hp: 900, leash: 50, nav: "road", flee: 7 },
-  },
-  himars: {
-    name: "HIMARS", hp: 2000, foot: 4, cost: 5_100_000, deploy: 18, on: "ground", range: 230, roofBonus: 0,
-    rate: 1 / 14, damage: 900, ammo: 12, reloadsInZone: true, color: "#ff80ab", splash: 3.5, minRange: 30, maxHits: 20, salvo: 6,
   },
   tank: {
     name: "M1 Abrams", eye: 2.9, crushSlow: 0.8, clawMul: 0.08, foot: 4, cost: 10_000_000, deploy: 15, on: "ground", range: 15, roofBonus: 0,
@@ -467,7 +455,6 @@ export let CRATE_VEHICLE = 300; // vehicle rounds in one crate (one APC load)
 export let CRATE_PRICE_SMALL = 40_000;
 export let CRATE_PRICE_VEHICLE = 60_000;
 export let CRATE_PRICE_SHELLS = 120_000; // one mortar/howitzer magazine
-export let CRATE_PRICE_ROCKETS = 300_000; // one HIMARS magazine
 export let ENGINEERS_FREE = 4; // free engineers per safe zone
 export let ENGINEERS_DEPOT = 2; // extra engineers while a Supply Depot stands in the zone
 export let ENGINEERS_MAX = 12;
@@ -499,8 +486,6 @@ export let DEPOT_TRIP_MUL = 0.7; // trips that start at a Supply Depot take this
 export let REPAIR_YARD_MUL = 0.5; // Repair Yard rate on Hard and Insane since engineers (0.60; Easy/Medium keep 1)
 export let BASIC_LOAD_SMALL = 3; // spare magazines a small-arms unit carries on hand (0.60 lab: one magazine lasts ~25 s of fighting)
 export let BASIC_LOAD_VEHICLE = 2;
-/** Spare magazines for kinds whose magazine is small (a sniper's 80 rounds). */
-export const BASIC_LOAD_KIND: Partial<Record<UnitKind, number>> = { sniper: 8 };
 export let ENGINEER_CRATES = 3; // crates an engineer carries per trip (what one unit doesn't need goes on to the next)
 export let SUPPLY_RETRY_S = 30; // after giving up waiting at the wall (out of reach, nothing to fill it with), no new trip for this long
 export let SUPPLY_WAIT_GATE_D = 5; // cells a unit waiting for supply keeps clear of every gate
@@ -588,7 +573,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.71.4";
+export const VERSION = "0.72.0";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -600,7 +585,7 @@ export const CITIES: CityDef[] = [
   { id: "pike-landing", trial: "tank", name: "Pike Landing", seed: R["pike-landing"].seed, recipe: R["pike-landing"], budget: 27_000_000, waveMul: 0.8, sites: 3, speedMul: 0.95, clearXp: 250, intro: ["On loan here: the M1 Abrams. Park it on a wide street where it can roll; the boardwalk and the main avenue fit it.", "A Gunboat can work the harbor and shoot over the shore."], blurb: "A harbor town with wide streets. Room for the heavy armor." },
   { id: "stonebridge", trial: "reaper", name: "Stonebridge", seed: R.stonebridge.seed, recipe: R.stonebridge, budget: 25_000_000, waveMul: 1, sites: 4, speedMul: 1, clearXp: 300, intro: ["On loan here: the MQ-9 Reaper, a drone that watches both bridges from high above.", "Only two bridges cross the river. Blow one with C4 and they have to go the long way round."],   blurb: "A wide river and only two bridges. Hold them, or blow them." },
   { id: "lakemont", trial: "moab", name: "Lakemont", seed: R.lakemont.seed, recipe: R.lakemont, budget: 26_000_000, waveMul: 1.1, sites: 4, speedMul: 1.05, clearXp: 350, intro: ["On loan here: the MOAB, the biggest bomb short of a nuke. Drop it where the hordes bunch up on the shore.", "The lake splits the town. One zone will not reach everyone; think about two."],   blurb: "A lake in the middle of town. One zone can't reach everyone." },
-  { id: "highgate", name: "Highgate", seed: R.highgate.seed, recipe: R.highgate, budget: 24_000_000, waveMul: 1.25, sites: 5, speedMul: 1.05, clearXp: 400, intro: ["The towers on the point see a long way. Put snipers on the tallest roofs, and watch the bridges on the west channel."],   blurb: "Towers on a peninsula. The rooftops see for miles." },
+  { id: "highgate", name: "Highgate", seed: R.highgate.seed, recipe: R.highgate, budget: 24_000_000, waveMul: 1.25, sites: 5, speedMul: 1.05, clearXp: 400, intro: ["The towers on the point see a long way. Put Troops on the tallest roofs, and watch the bridges on the west channel."],   blurb: "Towers on a peninsula. The rooftops see for miles." },
   { id: "tidewater", name: "Tidewater", seed: R.tidewater.seed, recipe: R.tidewater, budget: 24_000_000, waveMul: 1.4, sites: 5, speedMul: 1.1, clearXp: 450, intro: ["The harbor is deep. A Battleship can sit in the estuary and shell both banks, and Gunboats can patrol the river."],  blurb: "A deep harbor. Bring the navy in close." },
   { id: "seven-isles", name: "Seven Isles", seed: R["seven-isles"].seed, recipe: R["seven-isles"], budget: 22_000_000, waveMul: 1.55, sites: 6, speedMul: 1.1, clearXp: 500, intro: ["Every island is joined by bridges. Hold the bridges or you will fight on every shore; air units cover more than one island."],  blurb: "Islands and bridges. Rule the air." },
   { id: "marrow-delta", name: "Marrow Delta", seed: R["marrow-delta"].seed, recipe: R["marrow-delta"], budget: 20_000_000, waveMul: 1.7, sites: 7, speedMul: 1.15, clearXp: 550, intro: ["The river splits three ways. Artillery behind the water can reach every branch; a Barrage clears a bridgehead."],  blurb: "The river splits three ways. Artillery country." },
@@ -671,7 +656,7 @@ export const MUTATORS: Record<MutatorId, MutatorSpec> = {
   },
   fragile_walls: {
     id: "fragile_walls", name: "Crumbling Barricades", short: "50% wall HP, +30% roof range",
-    desc: "Walls and gates have 50% HP, but roof units (Troops and Snipers) gain +30% firing range and Repair Yards cost 25% less.", color: "#4dd0e1",
+    desc: "Walls and gates have 50% HP, but roof units (Troops) gain +30% firing range and Repair Yards cost 25% less.", color: "#4dd0e1",
   },
   blood_money: {
     id: "blood_money", name: "Blood Money", short: "-25% budget, 2x battle income",
@@ -882,22 +867,6 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     desc: "Four riflemen flown in by helicopter anywhere on the map: onto a roof, where they dig into a sandbag fortification, or a street or park, inside or outside your zone. Slower to arrive than Paratroopers. Fortified, they hold perimeters and mow down packed runners; on the street they go where you send them. A city block holds as many forts as fit, at least 16 m apart.",
     specials: ["+1 m range per building floor", "Infinite ammo when inside Safe Zone", "Lost soldiers can be replaced in battle (U)"],
   },
-  sniper: {
-    role: "Precision Anti-Materiel Team",
-    transport: "UH-60 Black Hawk rooftop insertion",
-    vehicle: "helo_uh60",
-    structDmg: "None (.50 BMG precision)",
-    desc: "A sniper and a spotter on a tall building. The sniper one-shots standard infected from far away; the spotter covers the roof with a rifle. Forts stand at least 16 m apart.",
-    specials: ["+5 m range per building floor (press {key:view.heights} for heights)", "1,000 dmg/shot counters high-HP Swimmer mutants", "Infinite ammo when inside Safe Zone"],
-  },
-  turret: {
-    role: "Automated Rotary Sentry",
-    transport: "CH-47 Chinook heavy sling-load",
-    vehicle: "helo_ch47",
-    structDmg: "None (7.62mm minigun)",
-    desc: "Autonomous radar-guided rotary cannon placed on streets or parks. Blistering 16 rds/s rate of fire shreds waves at choke points.",
-    specials: ["1,800-round drum (does not auto-reload from Safe Zone)", "Pair with a Supply Depot (Cargo Drones) or Supply Drop to keep fed", "Air-lifted by CH-47 Chinook mid-battle"],
-  },
   mortar: {
     role: "Indirect-Fire Mortar Pit",
     transport: "CH-47 Chinook artillery sling-load",
@@ -945,14 +914,6 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     structDmg: "Heavy (naval gunfire demolishes structures & craters land)",
     desc: "Heavily armed warship whose main batteries fire 3-shell broadsides up to 400 m inland, smashing hordes and leveling buildings across half the city.",
     specials: ["3-shell salvos, 8.0 m blast radius each, heavy structural demolition", "Secondary guns and close-in mounts kill infected within 80 m of the hull", "Unlimited ammunition and invulnerable on water", "Click in Move Map mode to set target priority"],
-  },
-  himars: {
-    role: "Rocket Artillery (M142 HIMARS)",
-    transport: "C-130J roll-off delivery",
-    vehicle: "helo_ch47",
-    structDmg: "Heavy (GMLRS rockets crater and collapse)",
-    desc: "Truck-mounted rocket launcher that ripples 6 guided rockets at the thickest crowd up to 460 m away, then reloads. Can't hit anything closer than 60 m.",
-    specials: ["6-rocket salvos, 7 m blasts", "Longest reach of any ground unit", "Reloads free inside the zone"],
   },
   tank: {
     role: "Main Battle Tank",
@@ -1033,7 +994,7 @@ export const SUPPORT_INFO: Record<SupportKind, SupportInfoSpec> = {
     role: "C4ISR Communications Array",
     transport: "CH-47 Chinook modular lift",
     effect: "+40% firing range for all combat units within 130 m",
-    specials: ["Stacks multiplicatively with skyscraper rooftop elevation", "Turns Snipers and Howitzers into map-wide overwatch"],
+    specials: ["Stacks multiplicatively with skyscraper rooftop elevation", "Turns rooftop Troops and Howitzers into long-range overwatch"],
   },
   supply: {
     role: "Zone Ammunition Store",
@@ -1045,7 +1006,7 @@ export const SUPPORT_INFO: Record<SupportKind, SupportInfoSpec> = {
     role: "Tactical Fire-Direction Center",
     transport: "CH-47 Chinook modular lift",
     effect: "+30% firing rate · +25% mobile patrol leash within 100 m",
-    specials: ["Directly boosts DPS of all garrisons, snipers, turrets and artillery in range"],
+    specials: ["Directly boosts DPS of all Troops, vehicles and artillery in range"],
   },
   police: {
     role: "Tactical Precinct",
@@ -1263,7 +1224,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   PING_GAP_S: [() => PING_GAP_S, v => { PING_GAP_S = v; }],
   PING_LIFE_S: [() => PING_LIFE_S, v => { PING_LIFE_S = v; }],
   SQUAD_GARRISON: [() => SQUAD_GARRISON, v => { SQUAD_GARRISON = v; }],
-  SQUAD_SNIPER: [() => SQUAD_SNIPER, v => { SQUAD_SNIPER = v; }],
   SQUAD_PARA: [() => SQUAD_PARA, v => { SQUAD_PARA = v; }],
   GREN_DMG: [() => GREN_DMG, v => { GREN_DMG = v; }],
   GREN_SPLASH: [() => GREN_SPLASH, v => { GREN_SPLASH = v; }],
@@ -1276,8 +1236,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   BUILDING_MAX_CELLS: [() => BUILDING_MAX_CELLS, v => { BUILDING_MAX_CELLS = v; }],
   FORT_SPACING: [() => FORT_SPACING, v => { FORT_SPACING = v; }],
   SQUAD_SPREAD: [() => SQUAD_SPREAD, v => { SQUAD_SPREAD = v; }],
-  SPOTTER_RATE: [() => SPOTTER_RATE, v => { SPOTTER_RATE = v; }],
-  SPOTTER_DMG: [() => SPOTTER_DMG, v => { SPOTTER_DMG = v; }],
   SOLDIER_BITE_MUL: [() => SOLDIER_BITE_MUL, v => { SOLDIER_BITE_MUL = v; }],
   GARRISON_FIRE_MUL: [() => GARRISON_FIRE_MUL, v => { GARRISON_FIRE_MUL = v; }],
   FORTIFY_S: [() => FORTIFY_S, v => { FORTIFY_S = v; }],
@@ -1315,7 +1273,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   CRATE_PRICE_SMALL: [() => CRATE_PRICE_SMALL, v => { CRATE_PRICE_SMALL = v; }],
   CRATE_PRICE_VEHICLE: [() => CRATE_PRICE_VEHICLE, v => { CRATE_PRICE_VEHICLE = v; }],
   CRATE_PRICE_SHELLS: [() => CRATE_PRICE_SHELLS, v => { CRATE_PRICE_SHELLS = v; }],
-  CRATE_PRICE_ROCKETS: [() => CRATE_PRICE_ROCKETS, v => { CRATE_PRICE_ROCKETS = v; }],
   ENGINEERS_FREE: [() => ENGINEERS_FREE, v => { ENGINEERS_FREE = v; }],
   ENGINEERS_DEPOT: [() => ENGINEERS_DEPOT, v => { ENGINEERS_DEPOT = v; }],
   ENGINEERS_MAX: [() => ENGINEERS_MAX, v => { ENGINEERS_MAX = v; }],

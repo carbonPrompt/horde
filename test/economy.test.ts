@@ -48,7 +48,7 @@ test("price line: each standing unit of a kind raises the next; removing one mov
   const c = placeOne(s, "garrison", spots)!; expect(c.paid).toBe(Math.round(base * (1 + 2 * step)));
   expect(s.unitCost("garrison")).toBe(Math.round(base * (1 + 3 * step)));
   // another kind has its own line
-  expect(s.unitCost("sniper")).toBe(C.UNITS.sniper.cost);
+  expect(s.unitCost("mortar")).toBe(C.UNITS.mortar.cost); // (0.72: was the Sniper)
   const spent = s.spent(), bOld = b.paid!, cOld = c.paid!;
   expect(s.removeEntity({ unit: a })).toBe(true);
   expect(s.spent()).toBe(spent - base - (bOld - base) - (cOld - Math.round(base * (1 + step)))); // b, c move up a place

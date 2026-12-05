@@ -43,11 +43,11 @@ test("a full battle runs to an end with sane numbers", () => {
   expect(g).toBeGreaterThan(-1);
   expect(s.toggleGate(g % s.w, (g / s.w) | 0)).toBeNull();
   expect(s.inZone[g]).toBe(2);
-  // a sniper on a building inside the zone
+  // Troops on a building inside the zone (0.72: the Sniper is retired)
   let placed = false;
-  for (let i = 0; i < s.inZone.length && !placed; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING) placed = s.place("sniper", i % s.w, (i / s.w) | 0) === null;
+  for (let i = 0; i < s.inZone.length && !placed; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING) placed = s.place("garrison", i % s.w, (i / s.w) | 0) === null;
   expect(placed).toBe(true);
-  expect(s.units[0].ammo).toBe(C.UNITS.sniper.ammo); // 0.60: a full magazine; zone ammo is a stock now
+  expect(s.units[0].ammo).toBe(C.UNITS.garrison.ammo); // 0.60: a full magazine; zone ammo is a stock now
   s.startBattle();
   expect(s.sites.length).toBe(4);
   const t0 = performance.now();
@@ -294,15 +294,15 @@ test("support buildings: budget discount, radio range, command rate, supply ammo
   expect(s.placeSupport("police", bld[6][0], bld[6][1])).toBeNull();
   expect(s.placeSupport("militia", bld[7][0], bld[7][1])).toBeNull();
 
-  // Place a turret on a road inside the zone (finite ammo, supplied by Supply depot)
+  // Troops on a road inside the zone (finite ammo, supplied by Supply depot; 0.72: the Turret is retired)
   let roadIn: [number, number] | null = null;
   for (let i = 0; i < s.inZone.length && !roadIn; i++) {
-    if (s.inZone[i] === 1 && s.map.tile[i] === 0 && !s.canPlace("turret", i % s.w, (i / s.w) | 0)) {
+    if (s.inZone[i] === 1 && s.map.tile[i] === 0 && !s.canPlace("garrison", i % s.w, (i / s.w) | 0)) {
       roadIn = [i % s.w, (i / s.w) | 0];
     }
   }
-  expect(s.place("turret", roadIn![0], roadIn![1])).toBeNull();
-  const turret = s.units.find(u => u.kind === "turret")!;
+  expect(s.place("garrison", roadIn![0], roadIn![1])).toBeNull();
+  const turret = s.units.filter(u => u.kind === "garrison").pop()!;
   expect(turret.supplied).toBe(true);
 
   // Damage a gate cell near the repair yard and deplete turret ammo to verify repair + supply in battle
@@ -311,12 +311,12 @@ test("support buildings: budget discount, radio range, command rate, supply ammo
 
   s.startBattle();
   s.wallHp[gateIdx] = 1000; // damaged gate (max 3000)
-  turret.ammo = 500; turret.reserve = 0; // depleted from 1800, no spares (0.60)
+  turret.ammo = 200; turret.reserve = 0; // depleted from 800, no spares (0.60)
 
   for (let i = 0; i < 20 * 10; i++) s.step();
   expect(s.wallHp[gateIdx]).toBeGreaterThan(1000); // repaired by Repair yard (and engineers)
-  for (let i = 0; i < 20 * 120 && turret.ammo <= 500; i++) s.step();
-  expect(turret.ammo).toBeGreaterThan(500); // 0.60: an engineer brings a crate from the Depot (the zone's store)
+  for (let i = 0; i < 20 * 120 && turret.ammo <= 200; i++) s.step();
+  expect(turret.ammo).toBeGreaterThan(200); // 0.60: an engineer brings a crate from the Depot (the zone's store)
   expect(s.units.some(u => u.kind === "police")).toBe(true); // Precinct spawned Police Squad
   expect(s.units.some(u => u.kind === "militia")).toBe(true); // Armory spawned Militia
   // 0.52: they are people: a squad of soldier dots each (police 3, militia 4)
@@ -415,12 +415,12 @@ test("mutators and daily challenge modify rules deterministically and kill heatm
 
   let bld = -1;
   for (let i = 0; i < s.inZone.length; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING) { bld = i; break; }
-  expect(s.place("sniper", bld % s.w, (bld / s.w) | 0)).toBeNull();
+  expect(s.place("garrison", bld % s.w, (bld / s.w) | 0)).toBeNull();
   const sniper = s.units[0];
-  expect(sniper.ammo).toBe(C.UNITS.sniper.ammo); // 0.60: a full magazine
+  expect(sniper.ammo).toBe(C.UNITS.garrison.ammo); // 0.60: a full magazine
   expect(s.supply[0].small).toBe(Math.round(C.STOCK_START[s.difficulty][0] * 0.5) * C.CRATE_SMALL); // 0.60: Supply Shortage halves the zone's starting stock
   const lvl = s.map.height[bld];
-  expect(sniper.range).toBeCloseTo((22 + 2.5 * lvl) * 1.3, 2); // +30% roof range under fragile_walls
+  expect(sniper.range).toBeCloseTo((16 + 0.5 * lvl) * 1.3, 2); // (0.72: Troops) // +30% roof range under fragile_walls
 
   s.startBattle();
   // Spawn an infected right in front of the sniper so it gets killed and populates killGrid + killByKind
@@ -432,7 +432,7 @@ test("mutators and daily challenge modify rules deterministically and kill heatm
   expect(s.maxKillCell).toBeGreaterThanOrEqual(1);
   let totalHeat = 0, sniperHeat = 0;
   for (const v of s.killGrid) totalHeat += v;
-  for (const v of s.killByKind.sniper ?? []) sniperHeat += v;
+  for (const v of s.killByKind.garrison ?? []) sniperHeat += v;
   expect(totalHeat).toBe(s.kills);
   expect(sniperHeat).toBe(sniper.kills);
 });
@@ -481,7 +481,7 @@ test("terrain & building destruction, air/helo/APC deployment vehicles, supply d
 
   // 2. Mid-battle unit deployments spawn UH-60, CH-47, and C-130J heavy APC parachute drops
   const zx = zoneBld % s.w, zy = (zoneBld / s.w) | 0;
-  expect(s.place("sniper", zx, zy)).toBeNull();
+  expect(s.place("garrison", zx, zy)).toBeNull();
   expect(s.transports.some(t => t.kind === "helo_uh60")).toBe(true);
 
   let roadCell = -1;
@@ -719,13 +719,13 @@ test("barrage, MOAB and nuke: escalating damage; nuke leaves fallout and costs X
 }, 120000);
 
 // ---------- 0.12 arsenal ----------
-test("arsenal: tank, HIMARS, Apache and Reaper fight; strike orders reach across the map; air units ignore streets", () => {
+test("arsenal: tank, Howitzer, Apache and Reaper fight; strike orders reach across the map; air units ignore streets", () => {
   const s = new Sim(42, { budget: 400_000_000, civilians: 1000 }); // 0.30: walking crowds fill the streets longer and a tank creeps through them
   s.setZone(zoneAroundCenter(s, 34));
   const inZone: number[][] = [], outside: number[][] = [];
   for (let i = 0; i < s.inZone.length; i += 17) { const x = i % s.w, y = (i / s.w) | 0; if (s.map.tile[i] === 0 && s.inZone[i] === 1) inZone.push([x, y]); else if (s.map.tile[i] === 0 && !s.inZone[i] && Math.hypot(x - s.w / 2, y - s.h / 3) < 70) outside.push([x, y]); }
   const put = (k: C.UnitKind, list: number[][]) => { for (const [x, y] of list) if (!s.place(k, x, y)) return s.units[s.units.length - 1]; throw new Error(k); };
-  const tank = put("tank", outside), himars = put("himars", inZone.slice(2)), apache = put("apache", inZone.slice(6)), reaper = put("reaper", inZone.slice(10));
+  const tank = put("tank", outside), himars = put("howitzer", inZone.slice(2)), apache = put("apache", inZone.slice(6)), reaper = put("reaper", inZone.slice(10));
   expect(s.canPlace("apache", outside[0][0], outside[0][1])).not.toBeNull(); // air units take off from inside a zone
   s.startBattle();
   while (!s.outbreak) s.step();
@@ -1165,25 +1165,25 @@ function streetRun(s: Sim, len: number): [number, number] {
 
 test("footprints: overlapping refused, touching allowed, bigger units block more", () => {
   const s = new Sim(42, { budget: 400_000_000 });
-  expect(C.UNITS.turret.foot).toBe(2);
-  expect(C.UNITS.tank.foot).toBeGreaterThan(C.UNITS.turret.foot);
+  expect(C.UNITS.mortar.foot).toBe(2);
+  expect(C.UNITS.tank.foot).toBeGreaterThan(C.UNITS.mortar.foot);
   const [x, y] = streetRun(s, 12);
-  expect(s.place("turret", x, y)).toBeNull();
-  expect(s.place("turret", x + 1, y)).toContain("overlap"); // 2x2 footprints overlap
-  expect(s.place("turret", x + 2, y)).toBeNull(); // touching is fine
+  expect(s.place("mortar", x, y)).toBeNull();
+  expect(s.place("mortar", x + 1, y)).toContain("overlap"); // 2x2 footprints overlap
+  expect(s.place("mortar", x + 2, y)).toBeNull(); // touching is fine
   const t = new Sim(42, { budget: 400_000_000 });
   expect(t.place("tank", x, y)).toBeNull();
-  expect(t.place("turret", x + 2, y)).toContain("overlap"); // a tank's footprint reaches further
-  expect(t.place("turret", x + 4, y)).toBeNull();
+  expect(t.place("mortar", x + 2, y)).toContain("overlap"); // a tank's footprint reaches further
+  expect(t.place("mortar", x + 4, y)).toBeNull();
 });
 
 test("an old plan with overlapping units still loads", () => {
   const s = new Sim(42, { budget: 400_000_000 });
   const [x, y] = streetRun(s, 6);
   s.ignoreFootprint = true; // what importPlan does
-  expect(s.place("turret", x, y)).toBeNull();
-  expect(s.place("turret", x + 1, y)).toContain("Too close"); // the old 2-cell rule still holds
-  expect(s.place("turret", x + 2, y)).toBeNull();
+  expect(s.place("mortar", x, y)).toBeNull();
+  expect(s.place("mortar", x + 1, y)).toContain("Too close"); // the old 2-cell rule still holds
+  expect(s.place("mortar", x + 2, y)).toBeNull();
   s.ignoreFootprint = false;
   expect(s.units.length).toBe(2);
 });
@@ -1244,22 +1244,22 @@ test("recall sends mobile units to the nearest zone; again sends them back", () 
 test("ground units block movement and get clawed; repair yards fix them", () => {
   const s = new Sim(42, { budget: 80_000_000 });
   s.setZone(zoneAroundCenter(s, 34));
-  // a turret on a street inside the zone, a repair yard near it
+  // a mortar on a street inside the zone, a repair yard near it
   let tur: any;
-  for (const [x, y] of streetSpots(s)) if (s.inZone[s.idx(x, y)] === 1 && !s.place("turret", x, y)) { tur = s.units[s.units.length - 1]; break; }
+  for (const [x, y] of streetSpots(s)) if (s.inZone[s.idx(x, y)] === 1 && !s.place("mortar", x, y)) { tur = s.units[s.units.length - 1]; break; }
   expect(tur).toBeDefined();
-  expect(C.UNITS.turret.hp).toBeGreaterThan(0);
+  expect(C.UNITS.mortar.hp).toBeGreaterThan(0);
   s.dev.bites = false;
   s.startBattle();
-  expect(tur.hp).toBe(C.UNITS.turret.hp);
+  expect(tur.hp).toBe(C.UNITS.mortar.hp);
   tur.ammo = 0; // it can't shoot back in this test
   for (let i = 0; i < 6; i++) s.spawnInfected(tur.x + 0.5 + (i % 3) * 0.3, tur.y + 0.5, 1e9); // dropped right on it
   for (let i = 0; i < 40; i++) s.step();
-  const [x0, y0, x1, y1] = s.footRect(C.UNITS.turret.foot, tur.x, tur.y);
+  const [x0, y0, x1, y1] = s.footRect(C.UNITS.mortar.foot, tur.x, tur.y);
   let inside = 0;
   for (let k = s.civN; k < s.n; k++) if (s.state[k] === INF && s.ax[k] >= x0 && s.ax[k] < x1 + 1 && s.ay[k] >= y0 && s.ay[k] < y1 + 1) inside++;
   expect(inside).toBe(0); // pushed out of the footprint, can't stand in it
-  expect(tur.hp).toBeLessThan(C.UNITS.turret.hp); // clawed
+  expect(tur.hp).toBeLessThan(C.UNITS.mortar.hp); // clawed
   // repair: clear the infected, add a repair yard in range
   s.devClearInfected();
   const hp1 = tur.hp;
@@ -1428,15 +1428,14 @@ test("ground units can't shoot through a standing wall; rooftop units can", () =
   const wx = wall % s.w, wy = (wall / s.w) | 0;
   expect(s.lineClear(wx + 0.5, wy + 0.5, outX + 0.5, outY + 0.5)).toBe(true);
   s.wallHp[wall] = s.wallMaxHp();
-  expect(s.blockedByWalls("turret")).toBe(true);
   expect(s.blockedByWalls("tank")).toBe(true);
   expect(s.blockedByWalls("apc")).toBe(true);
   expect(s.blockedByWalls("para")).toBe(true);
   expect(s.blockedByWalls("gunboat")).toBe(true);
-  for (const k of ["garrison", "sniper", "mortar", "howitzer", "himars", "battleship", "apache", "reaper"]) expect(s.blockedByWalls(k)).toBe(false);
-  // a turret just inside the wall, infected only beyond it: it holds fire
-  expect(s.place("turret", inX, inY)).toBeNull();
-  const tur = s.units[s.units.length - 1];
+  for (const k of ["garrison", "mortar", "howitzer", "battleship", "apache", "reaper"]) expect(s.blockedByWalls(k)).toBe(false);
+  // a tank just inside the wall, held in place, infected only beyond it: it holds fire (0.72: the Turret is retired)
+  expect(s.place("tank", inX, inY)).toBeNull();
+  const tur = s.units[s.units.length - 1]; s.stopUnit(tur);
   s.dev.bites = false; s.dev.unitDamage = false;
   s.startBattle();
   s.devClearInfected();
@@ -1495,7 +1494,7 @@ test("0.33: buildings block direct fire unless the shooter sees over them", () =
   const [x0, x1, y] = found!;
   expect(s.sightClear(x0 + 0.5, y + 0.5, C.EYE_M, x1 + 0.5, y + 0.5)).toBe(false); // from the street: the building is in the way
   expect(s.sightClear(x0 + 0.5, y + 0.5, 200, x1 + 0.5, y + 0.5)).toBe(true); // from high above: over it
-  expect(s.sightLine("turret")).toBe(true);
+  expect(s.sightLine("tank")).toBe(true);
   expect(s.sightLine("howitzer")).toBe(false); // artillery fires over
   expect(s.sightLine("apache")).toBe(false); // aircraft see down
 });
@@ -1539,7 +1538,7 @@ test("0.33: a saved battle loads back exactly and plays on identically", async (
   s.setZone(zoneAroundCenter(s));
   let placed = 0;
   for (let y = 10; y < s.h - 10 && placed < 3; y += 3) for (let x = 10; x < s.w - 10 && placed < 3; x += 3)
-    if (s.inZone[s.idx(x, y)] === 1 && !s.place((["mortar", "apc", "sniper"] as const)[placed], x, y)) placed++;
+    if (s.inZone[s.idx(x, y)] === 1 && !s.place((["mortar", "apc", "garrison"] as const)[placed], x, y)) placed++;
   for (let b = 0; b < s.bridges.length; b++) s.c4.add(b);
   s.startBattle();
   for (let i = 0; i < 20 * 50; i++) s.step();
@@ -1850,7 +1849,7 @@ test("0.38: the Mortar can set up on a rooftop (blocks no street); other ground 
   let bx = -1, by = -1;
   for (let y = 40; y < s.h - 40 && bx < 0; y++) for (let x = 40; x < s.w - 40 && bx < 0; x++) if (s.map.tile[s.idx(x, y)] === BUILDING && !s.canPlace("mortar", x, y)) { bx = x; by = y; }
   expect(bx).toBeGreaterThan(0);
-  expect(s.canPlace("turret", bx, by)).toContain("streets or parks");
+  expect(s.canPlace("tank", bx, by)).toContain("streets or parks");
   expect(s.place("mortar", bx, by)).toBeNull();
   expect(s.onRoof(s.units[0])).toBe(true);
 });
@@ -1863,12 +1862,12 @@ test("0.38: wider outbreak spread rolls per difficulty", () => {
 });
 
 // 0.44: select a unit or building and remove / sell exactly that one
-function placeTurret(s: Sim): [number, number] {
+function placeTurret(s: Sim): [number, number] { // (0.72: a Mortar on a street, now the Turret is retired)
   for (let i = 0; i < s.inZone.length; i++) {
     const x = i % s.w, y = (i / s.w) | 0;
-    if (s.inZone[i] === 1 && s.canPlace("turret", x, y) === null && !s.entityAt(x + 0.5, y + 0.5)) { expect(s.place("turret", x, y)).toBeNull(); return [x, y]; }
+    if (s.inZone[i] === 1 && s.map.tile[i] === 0 && s.canPlace("mortar", x, y) === null && !s.entityAt(x + 0.5, y + 0.5)) { expect(s.place("mortar", x, y)).toBeNull(); return [x, y]; }
   }
-  throw new Error("no turret cell");
+  throw new Error("no mortar cell");
 }
 
 test("0.44: entityAt + removeEntity in planning refunds exactly that unit", () => {

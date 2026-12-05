@@ -14,12 +14,12 @@ test("RF1: nothing selected: the card holds the 8 tools, the current one is on",
   expect(c.find(b => b.id === "recall")!.key).toBe("Q");
 });
 
-test("units selected: orders; Fortify or Dismount only for Troops/Snipers; Top up only in battle with a damaged squad", () => {
+test("units selected: orders; Fortify or Dismount only for Troops; Top up only in battle with a damaged squad", () => {
   const ids = (o: any) => commandCard({ ...base, anySelected: true, orderable: o }).map(b => b.id);
   expect(ids([{ kind: "apc" }])).toEqual(["move", "amove", "patrol", "escort", "stop", "standby", "target", "remove"]);
   const ground = commandCard({ ...base, anySelected: true, orderable: [{ kind: "garrison" }] });
   expect(ground.find(b => b.id === "fortify")!.label).toBe("Fortify");
-  const up = commandCard({ ...base, anySelected: true, orderable: [{ kind: "sniper", fort: "up" }] });
+  const up = commandCard({ ...base, anySelected: true, orderable: [{ kind: "garrison", fort: "up" }] });
   expect(up.find(b => b.id === "fortify")!.label).toBe("Dismount");
   expect(ids([{ kind: "garrison", damaged: true }])).toContain("topup");
   expect(commandCard({ ...base, phase: "plan", anySelected: true, orderable: [{ kind: "garrison", damaged: true }] }).map(b => b.id)).not.toContain("topup");
@@ -45,7 +45,7 @@ test("selectionGrid: empty, one squad (RF2: all dead still listed, marked dead),
 });
 
 test("buildTabs: first category by default; unknown falls back", () => {
-  const cats = { Engineering: ["c4"], Infantry: ["garrison", "sniper"] };
+  const cats = { Engineering: ["c4"], Infantry: ["garrison", "para"] };
   expect(buildTabs(cats, null)).toEqual({ cats: ["Engineering", "Infantry"], open: "Engineering" });
   expect(buildTabs(cats, "Infantry").open).toBe("Infantry");
   expect(buildTabs(cats, "Bogus").open).toBe("Engineering");
@@ -58,8 +58,8 @@ test("RF3: infoSource: hovered build item > hovered map thing > selection > idle
   expect(infoSource(null, false, false)).toBe("idle");
 });
 
-test("a selected safe zone (no units) offers Buy Troops / Buy Sniper team in battle", () => {
-  expect(commandCard({ ...base, anySelected: false, zone: true }).map(b => b.id)).toEqual(["buytroops", "buysniper"]);
+test("a selected safe zone (no units) offers Buy Troops in battle", () => {
+  expect(commandCard({ ...base, anySelected: false, zone: true }).map(b => b.id)).toEqual(["buytroops"]);
   expect(commandCard({ ...base, phase: "plan", anySelected: false, zone: true }).map(b => b.id)).toEqual(TOOLS);
 });
 
@@ -67,7 +67,7 @@ test("0.51.1: every command on the card has a picture and a tooltip line", () =>
   const { ORDER_ICON_IDS } = require("../src/ordericons");
   const { CMD_DESC } = require("../src/hud");
   const ids = new Set<string>();
-  const us = [{ kind: "garrison", damaged: true }, { kind: "sniper", fort: "up" }, { kind: "apc" }];
+  const us = [{ kind: "garrison", damaged: true }, { kind: "garrison", fort: "up" }, { kind: "apc" }];
   for (const phase of ["plan", "battle", "over"] as const) {
     for (const b of commandCard({ phase, orderable: us, anySelected: true, armed: null, tool: "pan" })) ids.add(b.id);
     for (const b of commandCard({ phase, orderable: [], anySelected: false, armed: null, tool: "pan", zone: true })) ids.add(b.id);
@@ -75,7 +75,7 @@ test("0.51.1: every command on the card has a picture and a tooltip line", () =>
   }
   for (const id of ids) {
     expect(CMD_DESC[id]).toBeTruthy();
-    if (!["buytroops", "buysniper", "zone", "gate", "order", "pan", "heatmap"].includes(id)) expect(ORDER_ICON_IDS).toContain(id); // those use unit/tool sprites
+    if (!["buytroops", "zone", "gate", "order", "pan", "heatmap"].includes(id)) expect(ORDER_ICON_IDS).toContain(id); // those use unit/tool sprites
   }
   for (const id of ["recall", "sendback", "closegates", "clear", "dismount"]) expect(ORDER_ICON_IDS).toContain(id);
 });

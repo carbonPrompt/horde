@@ -12,7 +12,7 @@ test("parseOp reads every op form", () => {
   expect(parseOp("key A")).toEqual({ op: "key", key: "A" });
   expect(parseOp("click 230,150")).toEqual({ op: "click", x: 230, y: 150, button: "left" });
   expect(parseOp("click 230,150 right")).toEqual({ op: "click", x: 230, y: 150, button: "right" });
-  expect(parseOp("tool sniper")).toEqual({ op: "tool", tool: "sniper" });
+  expect(parseOp("tool garrison")).toEqual({ op: "tool", tool: "garrison" });
   expect(parseOp("hover 5,6")).toEqual({ op: "hover", x: 5, y: 6 });
   expect(parseOp("camera 190,140 4")).toEqual({ op: "camera", x: 190, y: 140, scale: 4 });
   expect(parseOp("ability airstrike")).toEqual({ op: "ability", kind: "airstrike" });
@@ -131,7 +131,7 @@ test("0.58: stats and retry ops parse; a bad stats tab is refused", () => {
 });
 
 test("0.60: supply shot ops", () => {
-  expect(parseOp("ammo turret 40")).toEqual({ op: "ammo", kind: "turret", n: 40 });
+  expect(parseOp("ammo garrison 40")).toEqual({ op: "ammo", kind: "garrison", n: 40 });
   expect(parseOp("supply small 3")).toEqual({ op: "supply", cls: "small", n: 3 });
   expect(parseOp("engineer 5")).toEqual({ op: "engineer", scale: 5 });
   expect(parseOp("store 4")).toEqual({ op: "store", scale: 4 });

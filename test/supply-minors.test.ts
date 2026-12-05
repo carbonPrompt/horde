@@ -42,9 +42,9 @@ test("minor 2a: an out-of-ammo unit's selection tile is marked dry", () => {
 
 test("minor 2b: the Inventory lists dry units first, then at the wall, then on the way", () => {
   const list = waitingList([
-    { label: "APC 1", state: "way" }, { label: "Troops 2", state: "wall" }, { label: "Sniper 3", state: "dry" }, { label: "Troops 4", state: "dry" },
+    { label: "APC 1", state: "way" }, { label: "Troops 2", state: "wall" }, { label: "Police 3", state: "dry" }, { label: "Troops 4", state: "dry" },
   ]);
-  expect(list).toEqual(["Sniper 3 (no ammo)", "Troops 4 (no ammo)", "Troops 2 (at the wall)", "APC 1 (on the way)"]);
+  expect(list).toEqual(["Police 3 (no ammo)", "Troops 4 (no ammo)", "Troops 2 (at the wall)", "APC 1 (on the way)"]);
 });
 
 test("minor 3 + 7: a lost engineer has its own alert; with the whole crew gone the zone still restocks (wave-off, then landing)", () => {

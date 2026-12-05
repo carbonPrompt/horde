@@ -79,8 +79,8 @@ test("escort needs a living person; canOrder", () => {
   expect(s.issue(apc, { k: "escort", x: 0, y: 0, who: k }, false)).not.toBeNull();
   expect(s.issue(apc, { k: "escort", x: 0, y: 0, who: -1 }, false)).not.toBeNull();
   expect(s.canOrder(apc)).toBe(true);
-  for (let i = 0; i < s.w * s.h; i++) { const x = i % s.w, y = (i / s.w) | 0; if (s.inZone[i] === 1 && s.canPlace("turret", x, y) === null) { s.place("turret", x, y); break; } }
-  expect(s.canOrder(s.units.find(u => u.kind === "turret")!)).toBe(false);
+  for (let i = 0; i < s.w * s.h; i++) { const x = i % s.w, y = (i / s.w) | 0; if (s.inZone[i] === 1 && s.canPlace("mortar", x, y) === null) { s.place("mortar", x, y); break; } }
+  expect(s.canOrder(s.units.find(u => u.kind === "mortar")!)).toBe(false);
   const child = { ...apc, kind: "militia", parentUnit: apc } as Unit;
   expect(s.canOrder(child)).toBe(false);
   apc.extractT = 3;

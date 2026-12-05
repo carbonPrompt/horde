@@ -14,7 +14,7 @@ Bun.spawnSync(["bun", join(ROOT, "build.ts")], { cwd: ROOT, stdout: "ignore", st
 const SIZES: [number, number][] = [[1920, 1080], [1600, 900], [1366, 768], [1093, 614]]; // 1093: a 1366 laptop at 125%
 // Fairhaven: a zone with a pad and supports (buffs), a mix of units inside and outside it
 const SETUP = ["zone 165,82 217,130 165,130", "zone 165,82 217,82 217,130 165,130", "gate 217,98", "place evac 191,106", "place command 200,112", "place radio 182,112", "place supply 205,96",
-  "place sniper 186,78", "place garrison 172,78", "place turret 178,72", "place mortar 195,90", "place apc 190,100", "place tank 176,118", "place howitzer 205,120", "place himars 170,95", "battle", "advance 25"];
+  "place garrison 186,78", "place garrison 172,78", "place mortar 195,90", "place apc 190,100", "place tank 176,118", "place howitzer 205,120", "battle", "advance 25"];
 
 const port = 9800 + Math.floor(Math.random() * 150), prof = mkdtempSync(join(tmpdir(), "fit-chrome-"));
 const chrome = Bun.spawn(["google-chrome", "--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${prof}`, "--no-first-run", "--mute-audio", "--hide-scrollbars", "--window-size=1920,1080", "about:blank"], { stdout: "ignore", stderr: "ignore" });

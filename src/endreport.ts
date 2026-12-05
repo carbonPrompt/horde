@@ -32,7 +32,7 @@ const EV_NAMES: Record<number, string> = { [SE_SIRENS]: "Sirens", [SE_HORDE]: "H
   [SE_GATES_LOCKED]: "Gates locked", [SE_BRIDGE]: "Bridge blown", [SE_STRIKE]: "Strike", [SE_UNIT_PLACED]: "Unit placed", [SE_UNIT_LOST]: "Unit lost", [SE_LIFT]: "Lift flown",
   [SE_LIFT_ABORT]: "Lift waved off", [SE_DEMOLISH]: "Building brought down", [SE_ROUND]: "Round complete", [SE_KEEP_FIGHTING]: "Keep fighting", [SE_EVENT_START]: "Battle event", [SE_EVENT_WON]: "Battle event won", [SE_EVENT_LOST]: "Battle event lost" };
 const STRIP: Record<number, string> = { [SE_SIRENS]: "#facc15", [SE_HORDE]: "#f87171", [SE_BREACH]: "#ef4444", [SE_STRIKE]: "#fb923c", [SE_BRIDGE]: "#e879f9", [SE_GATES_LOCKED]: "#8b95a7", [SE_UNIT_LOST]: "#94a3b8", [SE_DEMOLISH]: "#c084fc" };
-const unitName = (k: string) => (C.UNITS as Record<string, { name: string }>)[k]?.name ?? k;
+const unitName = (k: string) => (C.UNITS as Record<string, { name: string }>)[k]?.name ?? C.RETIRED_UNITS[k] ?? k; // (0.72: retired units keep their names in old records)
 const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? C.STRIKE_NAMES[k] ?? k;
 const unitPlural = (k: string, n: number) => n > 1 ? `${unitName(k)} ×${n}` : unitName(k);
 

@@ -10,12 +10,12 @@ const SFX: Record<string, string> = (globalThis as any).HORDE_SFX ?? {};
 /** Which samples each unit fires (variations are picked at random). */
 const SHOT: Partial<Record<UnitKind, string[]>> = {
   garrison: ["rifle-1", "rifle-2"], militia: ["rifle-1", "rifle-2"], para: ["rifle-2", "rifle-1"],
-  sniper: ["sniper-1", "sniper-2"], turret: ["hmg-1"], gunboat: ["hmg-1"], apc: ["mg-1"], tank: ["mg-1"],
-  mortar: ["mortar-1"], howitzer: ["howitzer-1"], himars: ["rocket-1"], battleship: ["naval-1"],
+  gunboat: ["hmg-1"], apc: ["mg-1"], tank: ["mg-1"],
+  mortar: ["mortar-1"], howitzer: ["howitzer-1"], battleship: ["naval-1"],
   apache: ["chaingun-1"], reaper: ["missile-1"], police: ["pistol-1"],
 };
 /** Fewest milliseconds between two shots of one kind: many guns at once sound like one busy one. */
-const GAP: Partial<Record<UnitKind, number>> = { garrison: 140, militia: 160, para: 160, police: 180, turret: 220, gunboat: 240, apc: 220, tank: 220, apache: 260 };
+const GAP: Partial<Record<UnitKind, number>> = { garrison: 140, militia: 160, para: 160, police: 180, gunboat: 240, apc: 220, tank: 220, apache: 260 };
 /** Looping beds and what drives them. */
 const LOOPS = ["horde-far-1", "horde-close-1", "crowd-panic-1", "crowd-far-1", "fire-1", "siren-1"] as const;
 type Loop = typeof LOOPS[number];
@@ -145,10 +145,8 @@ export class Sound {
     const v = (0.15 + 0.6 * near) * zoom;
     if (SHOT[kind] && this.play(SHOT[kind]!, pan, v * 0.9)) return;
     switch (kind) {
-      case "sniper": this.noiseBurst(0.35, "bandpass", 2400, 0.7, 0.9 * v, pan); this.tone("triangle", 900, 120, 0.25, 0.2 * v, 0, pan); break;
-      case "turret": this.noiseBurst(0.05, "highpass", 2500, 0.5, 0.35 * v, pan); break;
       case "mortar": this.tone("sine", 140, 50, 0.25, 0.6 * v, 0, pan); this.noiseBurst(0.2, "lowpass", 600, 0.7, 0.4 * v, pan); break;
-      case "howitzer": case "battleship": case "himars": this.tone("sine", 90, 30, 0.6, 0.9 * v, 0, pan); this.noiseBurst(0.6, "lowpass", 400, 0.7, 0.8 * v, pan, 0.005); break;
+      case "howitzer": case "battleship": this.tone("sine", 90, 30, 0.6, 0.9 * v, 0, pan); this.noiseBurst(0.6, "lowpass", 400, 0.7, 0.8 * v, pan, 0.005); break;
       default: this.noiseBurst(0.09, "bandpass", 1600, 0.9, 0.5 * v, pan); // rifles
     }
   }

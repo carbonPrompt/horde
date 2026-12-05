@@ -25,7 +25,7 @@ Mods load in file-name order, so a later file wins when two change the same valu
   "constants": { "HORDE_SIZE_POW": 1.8, "START_BUDGET": 60000000 },
   "units": {
     "tank": { "cost": 8000000, "cannon": { "damage": 3000 }, "mobile": { "hp": 5000 } },
-    "sniper": { "range": 30, "name": "Marksman" }
+    "mortar": { "range": 30, "name": "Heavy Mortar" }
   },
   "abilities": { "nuke": { "max": 3 } },
   "unlocks": { "tank": 0 },

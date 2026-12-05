@@ -49,9 +49,9 @@ test("describeCell reports the safe zone, walls and gates", () => {
 test("describeCell names a unit standing there first", () => {
   const s = new Sim(42);
   expect(s.setZone(zoneAroundCenter(s, 20))).toBeNull();
-  const c = first(s, i => s.canPlace("turret", i % s.w, (i / s.w) | 0) === null)!;
-  expect(s.place("turret", c[0], c[1])).toBeNull();
-  expect(describeCell(s, c[0], c[1])![0]).toBe(C.UNITS.turret.name);
+  const c = first(s, i => s.canPlace("mortar", i % s.w, (i / s.w) | 0) === null)!;
+  expect(s.place("mortar", c[0], c[1])).toBeNull();
+  expect(describeCell(s, c[0], c[1])![0]).toBe(C.UNITS.mortar.name);
 });
 
 test("estimateAt: zone price only once there are three corners", () => {
@@ -68,13 +68,13 @@ test("estimateAt: zone price only once there are three corners", () => {
 test("estimateAt: unit and support prices at the spot, and why it can't go there", () => {
   const s = new Sim(42);
   expect(s.setZone(zoneAroundCenter(s, 20))).toBeNull();
-  const ok = first(s, i => s.canPlace("turret", i % s.w, (i / s.w) | 0) === null)!;
-  const e = estimateAt(s, "turret", ok[0], ok[1], [])!;
-  expect(e.price).toBe(s.unitCost("turret", ok[0], ok[1]));
+  const ok = first(s, i => s.canPlace("mortar", i % s.w, (i / s.w) | 0) === null)!;
+  const e = estimateAt(s, "mortar", ok[0], ok[1], [])!;
+  expect(e.price).toBe(s.unitCost("mortar", ok[0], ok[1]));
   expect(e.blocked).toBeNull();
   const w = first(s, i => s.map.tile[i] === WATER)!;
-  expect(estimateAt(s, "turret", w[0], w[1], [])!.blocked).toBe(s.canPlace("turret", w[0], w[1]));
-  expect(estimateAt(s, "turret", w[0], w[1], [])!.blocked).not.toBeNull();
+  expect(estimateAt(s, "mortar", w[0], w[1], [])!.blocked).toBe(s.canPlace("mortar", w[0], w[1]));
+  expect(estimateAt(s, "mortar", w[0], w[1], [])!.blocked).not.toBeNull();
   const b = first(s, i => s.inZone[i] === 1 && s.map.tile[i] === BUILDING)!;
   expect(estimateAt(s, "evac", b[0], b[1], [])!.price).toBe(s.supportCost("evac", b[0], b[1]));
   for (const t of ["pan", "order", "gate", "remove", "c4", "depot", "airstrike"]) expect(estimateAt(s, t, ok[0], ok[1], [])).toBeNull();
@@ -83,12 +83,12 @@ test("estimateAt: unit and support prices at the spot, and why it can't go there
 test("estimateAt: short of money still shows the price, with a negative balance", () => {
   const s = new Sim(42);
   expect(s.setZone(zoneAroundCenter(s, 20))).toBeNull();
-  const ok = first(s, i => s.canPlace("turret", i % s.w, (i / s.w) | 0) === null)!;
+  const ok = first(s, i => s.canPlace("mortar", i % s.w, (i / s.w) | 0) === null)!;
   s.budget -= s.remaining() - 1000; // leave $1,000
-  expect(s.canPlace("turret", ok[0], ok[1])).toBe("Not enough budget.");
-  const e = estimateAt(s, "turret", ok[0], ok[1], [])!;
+  expect(s.canPlace("mortar", ok[0], ok[1])).toBe("Not enough budget.");
+  const e = estimateAt(s, "mortar", ok[0], ok[1], [])!;
   expect(e.blocked).toBeNull();
-  expect(e.price).toBe(s.unitCost("turret", ok[0], ok[1]));
+  expect(e.price).toBe(s.unitCost("mortar", ok[0], ok[1]));
   expect(e.left).toBe(1000 - e.price!);
   expect(e.left!).toBeLessThan(0);
 });

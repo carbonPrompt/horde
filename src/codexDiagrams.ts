@@ -33,10 +33,10 @@ export const DIAGRAMS = {
   "line-of-fire": () => svg(640, 230,
     `<rect x="300" y="60" width="16" height="140" fill="${WALL}"/>` + t(308, 220, "wall or edge building", { fill: MUTED, size: 12 }) +
     dot(470, 180, INF, 6) + dot(490, 172, INF, 6) + dot(480, 192, INF, 6) + t(485, 214, "infected", { fill: INF, size: 12 }) +
-    `<rect x="80" y="172" width="22" height="16" fill="${GATE}"/>` + t(91, 214, "turret, tank, APC, squad, gunboat", { size: 12 }) +
+    `<rect x="80" y="172" width="22" height="16" fill="${GATE}"/>` + t(91, 214, "tank, APC, squad, gunboat", { size: 12 }) +
     arrow(104, 180, 296, 180, INF) + cross(300, 180) +
     `<rect x="80" y="120" width="22" height="16" fill="#c792ea"/>` + `<path d="M104 124 Q 300 -20 466 168" fill="none" stroke="${OK}" stroke-width="2.5" stroke-dasharray="7 5"/>` +
-    t(70, 154, "mortar, howitzer, HIMARS, battleship", { anchor: "start", size: 12 }) +
+    t(70, 154, "mortar, howitzer, battleship", { anchor: "start", size: 12 }) +
     `<rect x="230" y="40" width="40" height="70" fill="rgba(255,255,255,0.12)"/><rect x="240" y="30" width="20" height="12" fill="#ffd54f"/>` +
     arrow(262, 36, 462, 166, OK) + t(220, 24, "rooftop units and aircraft fire over", { anchor: "start", size: 12, fill: OK })),
 

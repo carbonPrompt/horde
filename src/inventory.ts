@@ -36,7 +36,7 @@ export function inventoryHtml(zones: InvZone[], cur: number, money: number, phas
   const rows = stockRow("Small arms", "small", z.small, z.capSmall, z.rateSmall, N, N * C.CRATE_PRICE_SMALL, money) +
     stockRow("Vehicle rounds", "vehicle", z.vehicle, z.capVehicle, z.rateVehicle, N, N * C.CRATE_PRICE_VEHICLE, money);
   const bats = z.batteries.map(b => {
-    const cls = /HIMARS/.test(b.label) ? C.CRATE_PRICE_ROCKETS : C.CRATE_PRICE_SHELLS;
+    const cls = C.CRATE_PRICE_SHELLS;
     return `<div class="inv-row"><span class="inv-l">${esc(b.label)}</span><span class="inv-n">${n0(b.reserve)} in reserve</span><span class="inv-r">+${n0(b.mag)} a magazine</span>` +
       `<button data-inv="reserve" data-unit="${b.unit}"${money < cls ? " disabled" : ""}>+1 magazine ${esc(C.money(cls))}</button></div>`;
   }).join("");

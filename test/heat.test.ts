@@ -91,17 +91,17 @@ test("people: 1 cell off they die within a second (our loss), 3 and 5 cells off 
   }
 });
 
-function sniper(s: Sim) {
+function troops(s: Sim) {
   for (let y = s.h - 6; y > s.h / 2; y--) for (let x = 6; x < s.w - 6; x++) {
     let ok = true;
     for (let j = -3; j <= 3 && ok; j++) for (let i = -3; i <= 3 && ok; i++) if (s.map.tile[(y + j) * s.w + x + i] !== BUILDING) ok = false;
-    if (ok && s.place("sniper", x, y) === null) return s.units[s.units.length - 1];
+    if (ok && s.place("garrison", x, y) === null) return s.units[s.units.length - 1];
   }
   throw new Error("no roof");
 }
 
 test("soldiers take the heat too: 2 cells off they lose HEAT_DPS_2, 3 cells off nothing", () => {
-  const s = battle(63), at = fireWithRing(s), u = sniper(s), so = u.soldiers![0];
+  const s = battle(63), at = fireWithRing(s), u = troops(s), so = u.soldiers![0];
   const h0 = so.hp;
   for (let i = 0; i < ticks(1); i++) { killInf(s); so.x = at[2][0]; so.y = at[2][1]; s.step(); }
   expect(h0 - so.hp).toBeGreaterThan(C.HEAT_DPS_2 * 0.9);
@@ -112,7 +112,7 @@ test("soldiers take the heat too: 2 cells off they lose HEAT_DPS_2, 3 cells off 
 });
 
 test("a quiet soldier heals SOLDIER_REGEN_HPS up to SOLDIER_REGEN_CAP of full, never more; not right after being hurt", () => {
-  const s = battle(64), u = sniper(s), so = u.soldiers![0], max = soldierStats(u.kind, so.role).hp;
+  const s = battle(64), u = troops(s), so = u.soldiers![0], max = soldierStats(u.kind, so.role).hp;
   killInf(s);
   so.hp = 20; so.hurtT = s.time;
   const t0 = s.time;
@@ -129,7 +129,7 @@ test("a quiet soldier heals SOLDIER_REGEN_HPS up to SOLDIER_REGEN_CAP of full, n
 }, 120000);
 
 test("a soldier who just fired does not heal; vehicles never heal", () => {
-  const s = battle(65), u = sniper(s), so = u.soldiers![0];
+  const s = battle(65), u = troops(s), so = u.soldiers![0];
   killInf(s);
   so.hp = 20;
   for (let i = 0; i < ticks(5); i++) { killInf(s); so.shotT = s.time; s.step(); }

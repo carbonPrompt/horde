@@ -47,11 +47,11 @@ test("every unit, ability and support kind has a stat entry", () => {
 });
 
 test("stat rows follow config", () => {
-  const rows = statRows("unit-sniper");
-  expect(rows).toContainEqual(["Range", `${22 * C.CELL_M} m (+${2.5 * C.CELL_M} m per floor)`]);
-  expect(rows).toContainEqual(["Cost", "$800,000"]);
-  const old = C.UNITS.sniper.cost;
-  try { C.UNITS.sniper.cost = 1; expect(statRows("unit-sniper")).toContainEqual(["Cost", "$1"]); } finally { C.UNITS.sniper.cost = old; }
+  const rows = statRows("unit-garrison"); // (0.72: Troops; the Sniper is retired)
+  expect(rows).toContainEqual(["Range", `${16 * C.CELL_M} m (+${0.5 * C.CELL_M} m per floor)`]);
+  expect(rows).toContainEqual(["Cost", "$1,200,000"]);
+  const old = C.UNITS.garrison.cost;
+  try { C.UNITS.garrison.cost = 1; expect(statRows("unit-garrison")).toContainEqual(["Cost", "$1"]); } finally { C.UNITS.garrison.cost = old; }
   expect(statRows("ability-moab")).toContainEqual(["Per battle", "2"]); // 0.66: doubled
   expect(statRows("support-radio")).toContainEqual(["Radius", `${65 * C.CELL_M} m`]);
   expect(statRows("nope")).toEqual([]);
@@ -67,7 +67,7 @@ test("search is literal and never throws", () => {
   expect(filterEntries("(*")).toEqual([]);
   expect(filterEntries("attack-move").map(e => e.id)).toContain("mobile-orders");
   expect(filterEntries("  ").length).toBe(allEntries().length);
-  expect(filterEntries("SNIPER").map(e => e.id)).toContain("unit-sniper");
+  expect(filterEntries("MORTAR").map(e => e.id)).toContain("unit-mortar");
 });
 
 test("badges compare against the last version the player opened the Codex in", () => {
@@ -91,8 +91,8 @@ test("an entry whose media file is missing shows its alt text, never a broken pi
 });
 
 test("stats tables and keys render; text is escaped", () => {
-  const h = renderEntry(allEntries().find(e => e.id === "unit-sniper")!, opts());
-  expect(h).toContain("<table"); expect(h).toContain("$800,000");
+  const h = renderEntry(allEntries().find(e => e.id === "unit-garrison")!, opts());
+  expect(h).toContain("<table"); expect(h).toContain("$1,200,000");
   const h2 = renderEntry(allEntries().find(e => e.id === "speed")!, opts());
   expect(h2).toContain("<kbd>Space</kbd>");
 });
@@ -279,7 +279,7 @@ test("minor #11: no em dash anywhere the Codex shows text", () => {
 
 test("0.49: squad pages say how many soldiers and the one-per-building rule", () => {
   expect(statRows("unit-garrison")).toContainEqual(["Squad", "4 soldiers, forts at least 16 m apart"]); // 0.50 (0.65: spacing, not one per building)
-  expect(statRows("unit-sniper")).toContainEqual(["Squad", "Sniper + spotter, forts at least 16 m apart"]);
+  expect(allEntries().some(e => e.id === "unit-sniper" || e.id === "unit-turret" || e.id === "unit-himars")).toBe(false); // 0.72: retired
   expect(statRows("unit-para")).toContainEqual(["Squad", "5 soldiers"]);
   expect(statRows("unit-apc").some(r => r[0] === "Squad")).toBe(false);
   const g = allEntries().find(e => e.id === "unit-garrison")!;
@@ -402,5 +402,5 @@ test("0.71.4: Fire and Squads say troops on foot keep out of fire and its heat, 
   const all = allEntries(), fire = all.find(x => x.id === "fire")!;
   expect(fire.body).toContain("Your troops keep out of it");
   expect(fire.body).toContain("Vehicles drive straight through");
-  expect(all.some(x => x.updated === "0.71.4" && x.body.includes("They go around fire and its heat"))).toBe(true);
+  expect(all.some(x => verCmp(x.updated, "0.71.4") >= 0 && x.body.includes("They go around fire and its heat"))).toBe(true); // 0.72 bumped Squads
 });

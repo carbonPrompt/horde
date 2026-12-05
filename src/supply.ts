@@ -13,22 +13,22 @@ export interface ZoneSupply { small: number; vehicle: number; auto: boolean; pri
 /** 0.60: what a saved plan keeps per zone. */
 export interface PlanSupply { small: number; vehicle: number; auto: boolean; prio: "ammo" | "repair"; engineers: number }
 
-export type AmmoClass = "small" | "vehicle" | "shells" | "rockets";
+export type AmmoClass = "small" | "vehicle" | "shells"; // (0.72: "rockets" went with the HIMARS)
 export const ZONE_CLASSES: ("small" | "vehicle")[] = ["small", "vehicle"];
 const CLASS: Partial<Record<C.UnitKind, AmmoClass>> = {
-  garrison: "small", sniper: "small", turret: "small", police: "small", militia: "small", para: "small",
-  apc: "vehicle", tank: "vehicle", mortar: "shells", howitzer: "shells", himars: "rockets",
+  garrison: "small", police: "small", militia: "small", para: "small",
+  apc: "vehicle", tank: "vehicle", mortar: "shells", howitzer: "shells",
 };
 /** null: not supplied (aircraft rearm at home, boats carry their own). */
 export function ammoClass(kind: C.UnitKind): AmmoClass | null { return CLASS[kind] ?? null; }
 
-/** Rounds in one crate. Shells and rockets are ordered per battery in magazines (see the Sim), so a "crate" there is
- *  one magazine of the unit that orders it; this returns the mortar / HIMARS magazine as the reference size. */
+/** Rounds in one crate. Shells are ordered per battery in magazines (see the Sim), so a "crate" there is
+ *  one magazine of the unit that orders it; this returns the mortar magazine as the reference size. */
 export function crateRounds(cls: AmmoClass): number {
-  return cls === "small" ? C.CRATE_SMALL : cls === "vehicle" ? C.CRATE_VEHICLE : cls === "shells" ? C.UNITS.mortar.ammo : C.UNITS.himars.ammo;
+  return cls === "small" ? C.CRATE_SMALL : cls === "vehicle" ? C.CRATE_VEHICLE : C.UNITS.mortar.ammo;
 }
 export function cratePrice(cls: AmmoClass): number {
-  return cls === "small" ? C.CRATE_PRICE_SMALL : cls === "vehicle" ? C.CRATE_PRICE_VEHICLE : cls === "shells" ? C.CRATE_PRICE_SHELLS : C.CRATE_PRICE_ROCKETS;
+  return cls === "small" ? C.CRATE_PRICE_SMALL : cls === "vehicle" ? C.CRATE_PRICE_VEHICLE : C.CRATE_PRICE_SHELLS;
 }
 
 /** Free stock for a new zone in rounds (small, vehicle) and the battery reserve in magazines. */
@@ -68,7 +68,7 @@ export function pickJob(ex: number, ey: number, j: JobIn, taken: Set<string>): J
 }
 
 /** 0.60 lab: spare magazines a unit carries on hand (batteries hold their reserve instead). */
-export function basicLoad(cls: AmmoClass | null, kind?: C.UnitKind): number { return (kind && C.BASIC_LOAD_KIND[kind]) ?? (cls === "small" ? C.BASIC_LOAD_SMALL : cls === "vehicle" ? C.BASIC_LOAD_VEHICLE : 0); }
+export function basicLoad(cls: AmmoClass | null, kind?: C.UnitKind): number { return (cls === "small" ? C.BASIC_LOAD_SMALL : cls === "vehicle" ? C.BASIC_LOAD_VEHICLE : 0); }
 export function wantsAuto(stock: number, cap: number, inFlight: boolean, on: boolean): boolean {
   return on && !inFlight && stock < C.AUTO_RESTOCK_FRAC * cap;
 }

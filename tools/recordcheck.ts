@@ -23,7 +23,7 @@ try {
   await cdp.send("Page.navigate", { url }); await ready();
   await cdp.eval(`localStorage.setItem("horde.slots", JSON.stringify({ active: 1 })); true`);
   await cdp.send("Page.navigate", { url }); await ready();
-  const ops = ["zone 165,82 217,82 217,130 165,130", "gate 217,98", "place sniper 186,78", "place garrison 172,78", "place turret 178,72", "place evac 191,106", "ability airstrike", "battle"];
+  const ops = ["zone 165,82 217,82 217,130 165,130", "gate 217,98", "place garrison 186,78", "place garrison 172,78", "place evac 191,106", "ability airstrike", "battle"];
   await cdp.eval(`hordeShot.load("fairhaven", 101, 600); hordeShot.run(${JSON.stringify(ops)}); true`);
   for (let i = 0; i < 24; i++) await cdp.eval(`hordeShot.step(10); true`);
   await cdp.eval(`horde.sim.endRoundNow(); hordeShot.step(0.5); true`);

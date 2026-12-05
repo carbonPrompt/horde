@@ -7,7 +7,7 @@ import type { Recipe } from "./stale";
 const FH = { city: "fairhaven", seed: 101, startMin: 600, size: [960, 540] as [number, number], rev: 1 };
 const MAP: [number, number, number, number] = [0, 76, 960, 262]; // the map, without the top bar and the 0.51 bottom panel (0.61: 178 px tall, top at 338)
 const ZONE = "zone 165,82 217,82 217,130 165,130";
-const BASE = [ZONE, "gate 217,98", "place sniper 186,78", "place garrison 172,78", "place turret 178,72", "place evac 191,106"];
+const BASE = [ZONE, "gate 217,98", "place garrison 186,78", "place garrison 172,78", "place evac 191,106"];
 const BATTLE = (s: number) => [...BASE, "battle", `advance ${s}`];
 
 export const RECIPES: Recipe[] = [
@@ -41,9 +41,9 @@ export const RECIPES: Recipe[] = [
   { ...FH, id: "end-round-dialog", kind: "shot", camera: { x: 191, y: 106, scale: 3 }, setup: [...BATTLE(70), "cursor off", "endask"] },
   // 0.65: the squads roster folded by kind, a squad low on ammo pinned on top
   { ...FH, id: "roster-folded", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 3 }, crop: [380, 566, 520, 178], // a laptop-size window
-    setup: [ZONE, "place garrison 172,78", "place garrison 205,78", "place garrison 172,126", "place garrison 210,126", "place sniper 186,78", "place sniper 192,126", "battle", "advance 12", "ammo garrison 20", "advance 2", "select 2,2", "cursor off"] },
+    setup: [ZONE, "place garrison 172,78", "place garrison 205,78", "place garrison 172,126", "place garrison 210,126", "place garrison 186,78", "place garrison 192,126", "battle", "advance 12", "ammo garrison 20", "advance 2", "select 2,2", "cursor off"] },
   { ...FH, id: "battle-overview", kind: "shot", camera: { x: 191, y: 118, scale: 2.4 }, crop: MAP, setup: BATTLE(60) },
-  { ...FH, id: "start-cursor-label", kind: "shot", camera: { x: 186, y: 92, scale: 6 }, crop: MAP, setup: [ZONE, "tool sniper", "hover 186,78"] },
+  { ...FH, id: "start-cursor-label", kind: "shot", camera: { x: 186, y: 92, scale: 6 }, crop: MAP, setup: [ZONE, "tool garrison", "hover 186,78"] },
   { ...FH, id: "units-ranges", kind: "shot", camera: { x: 182, y: 84, scale: 6 }, crop: MAP, setup: [...BASE, "key r"] },
   { ...FH, id: "battle-horde-arrow", kind: "shot", camera: { x: 200, y: 150, scale: 1.55 }, crop: MAP, setup: BATTLE(50) },
   { ...FH, id: "battle-money-bar", kind: "shot", camera: { x: 191, y: 106, scale: 4 }, crop: [0, 0, 700, 76], setup: BATTLE(30) },
@@ -56,7 +56,7 @@ export const RECIPES: Recipe[] = [
   { ...FH, rev: 2, id: "battle-minimap-alerts", kind: "shot", camera: { x: 191, y: 106, scale: 3 }, crop: [0, 338, 150, 178], setup: BATTLE(75) }, // 0.48 (0.51: the minimap sits in the bottom panel)
   // 0.50: battle groups on the bar (bottom right), and a Troops squad walking over to fortify a roof
   { ...FH, rev: 2, id: "controls-groupbar", kind: "shot", camera: { x: 191, y: 106, scale: 4 }, crop: [180, 282, 600, 58],
-    setup: [ZONE, "place garrison 172,78", "place garrison 190,106", "place sniper 186,78", "battle", "advance 3", "select 190,106", "key Ctrl+1", "select 172,78", "key Ctrl+2", "select 186,78", "key Ctrl+3", "key 1", "cursor off"] },
+    setup: [ZONE, "place garrison 172,78", "place garrison 190,106", "place garrison 186,78", "battle", "advance 3", "select 190,106", "key Ctrl+1", "select 172,78", "key Ctrl+2", "select 186,78", "key Ctrl+3", "key 1", "cursor off"] },
   { ...FH, rev: 2, id: "clip-troops-fortify", kind: "clip", camera: { x: 191, y: 119, scale: 8 }, crop: [180, 140, 600, 180], seconds: 12.5,
     setup: [ZONE, "place garrison 191,119", "battle", "advance 3", "select 191,119", "click 192,126 right"], action: ["advance 12.5"] },
   { ...FH, rev: 7, id: "controls-hud", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 340, 1366, 406], setup: [...BATTLE(3), "select 172,78", "cursor off"] }, // 0.51 (0.63: the Grid card)
@@ -94,9 +94,9 @@ export const RECIPES: Recipe[] = [
   { ...FH, id: "howto-4-big", kind: "shot", camera: { x: 191, y: 112, scale: 2.2 }, crop: [0, 0, 960, 338], setup: ["zone 120,60 270,60 270,165 120,165", "cursor off"] },
   { ...FH, id: "howto-5-gates", kind: "shot", camera: { x: 212, y: 104, scale: 8 }, crop: MAP, setup: [ZONE, "gate 217,98", "cursor off"] },
   { ...FH, id: "howto-6-ranges", kind: "shot", camera: { x: 186, y: 100, scale: 3.4 }, crop: MAP, setup: [...BASE, "key n", "cursor off"] },
-  { ...FH, id: "howto-6-sniper", kind: "shot", camera: { x: 186, y: 88, scale: 6 }, crop: MAP, setup: [ZONE, "tool sniper", "hover 186,78"] },
+  { ...FH, id: "howto-6-roof", kind: "shot", camera: { x: 186, y: 88, scale: 6 }, crop: MAP, setup: [ZONE, "tool garrison", "hover 186,78"] },
   // ---------- 0.56: How to Play, chapters 7-12 (the battle) ----------
-  { ...FH, id: "howto-7-streets", kind: "shot", camera: { x: 214, y: 100, scale: 5 }, crop: MAP, setup: [ZONE, "place turret 223,98", "place tank 223,112", "place apc 200,118", "cursor off"] },
+  { ...FH, id: "howto-7-streets", kind: "shot", camera: { x: 214, y: 100, scale: 5 }, crop: MAP, setup: [ZONE, "place tank 223,112", "place apc 200,118", "cursor off"] },
   { ...FH, id: "howto-8-padcost", kind: "shot", camera: { x: 191, y: 108, scale: 4.5 }, crop: MAP, setup: [ZONE, "place evac 191,106", "place evac 205,120", "tool evac", "hover 178,120"] },
   { ...FH, id: "howto-9-alert", kind: "clip", camera: { x: 191, y: 110, scale: 2.6 }, crop: MAP, seconds: 6, setup: [...BASE, "battle", "advance 4"], action: ["advance 6"] },
   { ...FH, id: "howto-10-late", kind: "shot", camera: { x: 191, y: 110, scale: 2.6 }, crop: MAP, setup: [...BASE, "battle", "advance 100", "cursor off"] },
@@ -110,9 +110,9 @@ export const RECIPES: Recipe[] = [
   // 0.58: Statistics after two Fairhaven battles (kept in memory in shot mode)
   // 0.60: supply
   { ...FH, id: "inventory-window", kind: "shot", size: [1600, 900], crop: [380, 56, 840, 300], camera: { x: 191, y: 106, scale: 3 },
-    setup: [...BASE, "place mortar 196,112", "battle", "advance 40", "ammo turret 300", "supply small 3", "advance 4", "key i", "cursor off"] },
+    setup: [...BASE, "place mortar 196,112", "battle", "advance 40", "ammo garrison 300", "supply small 3", "advance 4", "key i", "cursor off"] },
   { ...FH, id: "engineer-carry", kind: "shot", camera: { x: 192, y: 93, scale: 18 }, crop: MAP, // frame-exact: at 46 s two engineers carry crates around (197,90) and (177,98)
-    setup: [...BASE, "battle", "advance 30", "ammo turret 200", "ammo garrison 100", "ammo sniper 10", "advance 16", "cursor off"] },
+    setup: [...BASE, "battle", "advance 30", "ammo garrison 100", "advance 16", "cursor off"] },
   { ...FH, id: "chinook-drop", kind: "shot", camera: { x: 191, y: 106, scale: 4 }, crop: MAP,
     setup: [...BASE, "battle", "advance 20", "supply small 4", "advance 18", "store 4", "cursor off"] },
   { ...FH, id: "stats-achievements", kind: "shot", size: [1600, 900], crop: [80, 16, 1440, 868], camera: { x: 191, y: 106, scale: 3 },

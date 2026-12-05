@@ -1,4 +1,4 @@
-// 0.50: Troops (ex-Garrison) and Sniper teams on the ground or fortified on a roof; fortify, dismount, zone deploy.
+// 0.50: Troops (ex-Garrison) on the ground or fortified on a roof; fortify, dismount, zone deploy.
 import { expect, test } from "bun:test";
 import { Sim } from "../src/sim";
 import { BUILDING, WATER } from "../src/map";
@@ -28,12 +28,6 @@ test("placing Troops on a street inside a zone starts a ground squad that holds"
   for (const so of u.soldiers!) expect(s.map.tile[s.idx(so.x | 0, so.y | 0)]).not.toBe(BUILDING);
 });
 
-test("Snipers can't go on a street outside a zone in planning; Troops can (0.53: flown in anywhere)", () => {
-  const s = mk(), [x, y] = outsideStreet(s);
-  expect(s.place("sniper", x, y)).toBe("Snipers go on a roof, or a street inside a safe zone.");
-  expect(s.place("garrison", x, y)).toBeNull();
-});
-
 test("display name is Troops; 0.65: a second fort right beside the first is refused", () => {
   expect(C.UNITS.garrison.name).toBe("Troops");
   const s = mk(), [x, y] = zoneRoof(s);
@@ -57,7 +51,7 @@ test("0.65: a fort far from the others on another building places fine", () => {
 
 test("RF5: a 0.49 plan's Garrisons on roofs come back fortified", () => {
   const s0 = mk(), [x, y] = zoneRoof(s0);
-  const planUnits: [C.UnitKind, number, number][] = [["garrison", x, y], ["sniper", ...zoneRoof(s0, 400)]];
+  const planUnits: [C.UnitKind, number, number][] = [["garrison", x, y], ["garrison", ...zoneRoof(s0, 400)]];
   const s = mk();
   for (const [k, px, py] of planUnits) expect(s.place(k, px, py)).toBeNull();
   for (const u of s.units) expect(u.fort).toBe("up");
@@ -300,11 +294,11 @@ test("I3: Recall brings unordered ground Troops into the zone", () => {
 
 test("I5: a ground squad gets no roof bonus (not from rail/highway codes, not from fragile walls)", () => {
   const s = new Sim(42, { budget: 400_000_000, mutators: ["fragile_walls"] }); expect(s.setZone(zone(s))).toBeNull();
-  const [x, y] = zoneStreet(s); expect(s.place("sniper", x, y)).toBeNull();
+  const [x, y] = zoneStreet(s); expect(s.place("garrison", x, y)).toBeNull();
   const u = s.units[s.units.length - 1];
   s.map.height[s.idx(x, y)] = 3; // a station code on a road cell
   s.refreshAuras();
-  expect(u.range).toBe(C.UNITS.sniper.range);
+  expect(u.range).toBe(C.UNITS.garrison.range);
 });
 
 test("I6 (0.65): mid-battle, the Troops tool on a zone roof flies them onto it by Black Hawk", () => {
@@ -395,15 +389,6 @@ test("0.65: battle Troops on a roof are inserted fortified", () => {
   for (let t = 0; t < C.UNITS.garrison.deploy + 1; t += C.DT) s.step();
   expect(u.fort).toBe("up");
   expect(s.fortBoxOf(u)).not.toBeNull();
-}, 60000);
-
-test("0.65: Snipers by Black Hawk keep their placing rule", () => {
-  const s = mk(); battle(s);
-  const [x, y] = farStreet(s);
-  expect(s.placeTroopsAt("sniper", x, y)).toBe("Snipers go on a roof, or a street inside a safe zone.");
-  const [rx, ry] = outsideRoof(s);
-  expect(s.placeTroopsAt("sniper", rx, ry)).toBeNull();
-  expect(s.units[s.units.length - 1].inbound).toBeDefined();
 }, 60000);
 
 test("0.65: bad Black Hawk clicks cost nothing", () => {

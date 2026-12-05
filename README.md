@@ -24,7 +24,7 @@ every release, and Settings can install updates automatically. Your save is back
   the river). They come almost on a rhythm, but not quite, and grow bigger and more frequent as time passes and the
   city empties.
 - **Squads.** Troops are four riflemen flown in anywhere by UH-60 Black Hawk (a ring, the flight path and a countdown
-  mark the spot until they land), Sniper teams a sniper and a spotter,
+  mark the spot until they land), and
   Paratroopers five elite soldiers with an M320 grenadier, dropped anywhere in 3 s. Every soldier is a dot with a
   colored ring that fires on its own. Right-click a roof and Troops climb up and dig in behind a sandbag fort, out of
   reach of the infected; right-click a street and they come down and fight as a fire team. Lost soldiers can be
@@ -72,11 +72,11 @@ every release, and Settings can install updates automatically. Your save is back
   clips and diagrams, and every key shown is the one you set. There is no tutorial; read as much as you like.
   Unit, strike and building pages come straight from the game's stats, so they stay current (mods included).
 
-Units take up real space: tanks and turrets block streets, infected claw at them like walls, and tanks and APCs
+Units take up real space: tanks and APCs block streets, infected claw at them like walls, and tanks and APCs
 crush infected they drive over. Shelling leaves craters that slow everyone crossing them, buildings collapse into
 rubble, and a Recall button pulls your mobile units back to the zone.
 
-Real-world prices (budgets in the millions), an arsenal from rifle squads to HIMARS, Abrams, Apaches, AC-130s and
+Real-world prices (budgets in the millions), an arsenal from rifle squads to howitzers, Abrams, Apaches, AC-130s and
 Tomahawks (with per-battle stockpiles), strike orders, XP unlocks, achievements, daily challenges, mutators (Battle
 Events adds rescues of real townspeople mid-battle: the Mayor, a trapped class, a research team, the power station), mods
 (see `MODDING.md`), and real cities from OpenStreetMap.

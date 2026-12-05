@@ -34,7 +34,6 @@ export const CMD_DESC: Record<string, string> = {
   topup: "Fly in replacements for the soldiers this squad lost.",
   target: "Change what this unit shoots first: nearest, closest to the walls, or chasers.",
   buytroops: "Fly a Troops squad into this zone.",
-  buysniper: "Fly a Sniper team into this zone.",
 };
 
 /** 0.71 review I1: a water drop's zone confirm, armed as [start x, start y, end x, end y], counts only for the same run
@@ -46,7 +45,7 @@ export function dropArmMatches(arm: number[] | null, sx: number, sy: number, ex:
 /** The command card. Nothing selected: the map tools and zone commands. Units selected: their orders. A selection with
  *  nothing that takes orders (a building, an emplacement): targeting and remove/pull out. */
 export function commandCard(ctx: { phase: "plan" | "battle" | "over"; orderable: { kind: string; fort?: string; standby?: boolean; damaged?: boolean }[]; anySelected: boolean; armed: string | null; tool: string; zone?: boolean }): CardButton[] {
-  if (!ctx.anySelected && ctx.zone && ctx.phase === "battle") return [{ id: "buytroops", label: "Buy Troops here", key: "" }, { id: "buysniper", label: "Buy Sniper team here", key: "" }]; // a selected safe zone
+  if (!ctx.anySelected && ctx.zone && ctx.phase === "battle") return [{ id: "buytroops", label: "Buy Troops here", key: "" }]; // a selected safe zone
   if (!ctx.anySelected) return TOOLS().map(([id, label, key, isTool]) => ({ id, label, key, ...(isTool ? { tool: id, on: ctx.tool === id } : {}) }));
   const out: CardButton[] = [];
   const us = ctx.orderable;
@@ -54,7 +53,7 @@ export function commandCard(ctx: { phase: "plan" | "battle" | "over"; orderable:
     out.push({ id: "move", label: "Move", key: "RMB" }, { id: "amove", label: "Attack-move", key: K("order.amove"), on: ctx.armed === "amove" },
       { id: "patrol", label: "Patrol", key: K("order.patrol"), on: ctx.armed === "patrol" }, { id: "escort", label: "Escort", key: K("order.escort"), on: ctx.armed === "escort" },
       { id: "stop", label: "Stop", key: K("order.stop") }, { id: "standby", label: "Stand by", key: K("order.standby"), on: us.every(u => u.standby) });
-    const troops = us.filter(u => u.kind === "garrison" || u.kind === "sniper");
+    const troops = us.filter(u => u.kind === "garrison");
     if (troops.length) out.push({ id: "fortify", label: troops.every(u => u.fort === "up") ? "Dismount" : "Fortify", key: K("order.fortify"), on: ctx.armed === "fortify" });
     if (us.some(u => u.kind === "fireengine")) out.push({ id: "wet", label: "Wet", key: K("order.wet"), on: ctx.armed === "wet" }); // 0.71
     if (ctx.phase === "battle" && us.some(u => u.damaged)) out.push({ id: "topup", label: "Top up", key: K("order.topup") });

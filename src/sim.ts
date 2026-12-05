@@ -1427,12 +1427,12 @@ export class Sim {
   }
 
   canPlace(kind: C.UnitKind, x: number, y: number): string | null {
+    if (!C.UNITS[kind]) return C.RETIRED_UNITS[kind] ? `The ${C.RETIRED_UNITS[kind]} has been retired.` : "No such unit."; // 0.72: an old plan can still name one
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return "Off the map.";
     const spec = C.UNITS[kind];
     const t = this.tileAt(x, y);
-    const troop = kind === "garrison" || kind === "sniper"; // 0.50: a roof (fortified) or a street inside a zone (on the ground)
+    const troop = kind === "garrison"; // 0.50: a roof (fortified) or a street inside a zone (on the ground)
     if (kind === "garrison" && t !== BUILDING && !walkable(t)) return "Troops go on a roof, a street or a park."; // 0.53: anywhere, flown in by helicopter
-    if (kind === "sniper" && t !== BUILDING && !(walkable(t) && this.inZone[this.idx(x, y)] === 1)) return "Snipers go on a roof, or a street inside a safe zone.";
     if (!troop && spec.on === "building" && t !== BUILDING) return `${spec.name}s go on buildings.`;
     if (spec.on === "ground" && !walkable(t) && !(spec.roof && t === BUILDING)) return `${spec.name}s go on streets or parks${spec.roof ? " or rooftops" : ""}.`;
     if (spec.on === "water" && t !== WATER) return `${spec.name}s go on the river.`;
@@ -1450,7 +1450,7 @@ export class Sim {
    *  cells (Chebyshev) to x,y. Replaces 0.49's one squad per building: a block holds as many forts as fit. */
   fortTooClose(x: number, y: number, except?: Unit): boolean {
     return this.units.some(u => {
-      if (u === except || (u.kind !== "garrison" && u.kind !== "sniper") || (u.hp !== undefined && u.hp <= 0)) return false;
+      if (u === except || u.kind !== "garrison" || (u.hp !== undefined && u.hp <= 0)) return false;
       if (u.fort !== "up" && u.fort !== "climb") return false;
       const [fx, fy] = u.fort === "climb" ? u.fortAt! : [Math.floor(u.x), Math.floor(u.y)];
       return Math.max(Math.abs(fx - x), Math.abs(fy - y)) < C.FORT_SPACING;
@@ -1475,7 +1475,7 @@ export class Sim {
   /** 0.50: bring a fortified Troops/Sniper squad down to the street (toward x,y if given): DISMOUNT_S on the roof
    *  (no firing, still out of reach), then a ground squad that holds there. */
   dismount(u: Unit, x?: number, y?: number): string | null { this.fin();
-    if (u.kind !== "garrison" && u.kind !== "sniper") return "Only Troops and Snipers dismount.";
+    if (u.kind !== "garrison") return "Only Troops dismount.";
     if (u.fort !== "up") return "Already on the ground.";
     const bx = Math.floor(u.x), by = Math.floor(u.y);
     const inside = x === undefined || y === undefined || this.inZone[this.idx(Math.floor(x), Math.floor(y))] === 1; // come down on the side it's going to
@@ -1703,13 +1703,13 @@ export class Sim {
     const squad = this.squadFor(kind, x, y); if (squad) u.soldiers = squad; // 0.49
     if (spec.mobile) { u.post = [x, y]; u.hp = spec.mobile.hp; u.ai = "hunt"; u.thinkT = 0; }
     if (spec.hose) { u.cmd = true; u.holdAt = [x, y]; } // 0.71: the Fire Engine never hunts: it holds where it was put until ordered (a commanded unit, like Stop)
-    if (kind === "garrison" || kind === "sniper") { // 0.50: fortified on a roof, or a ground squad that holds
+    if (kind === "garrison") { // 0.50: fortified on a roof, or a ground squad that holds
       if (roof) u.fort = "up"; else { u.ai = "hold"; u.range = spec.range; u.holdAt = [x, y]; }
     }
     else if (spec.hp) u.hp = spec.hp; // 0.24: street emplacements can be clawed down
     this.units.push(u);
     const cls = Sup.ammoClass(kind);
-    if (cls === "shells" || cls === "rockets") u.reserve = Sup.startingStock(this.difficulty, this.mutators.has("supply_shortage")).reserve * spec.ammo; // 0.60
+    if (cls === "shells") u.reserve = Sup.startingStock(this.difficulty, this.mutators.has("supply_shortage")).reserve * spec.ammo; // 0.60
     else if (cls) u.reserve = Sup.basicLoad(cls, kind) * spec.ammo; // 0.60 lab: spare magazines on hand, refilled by engineers
     if (this.phase !== "plan") {
       u.deployT = this.dev.instantDeploy ? 0 : spec.deploy;
@@ -2181,7 +2181,6 @@ export class Sim {
     if (u) {
       St.killBy(this.stats, this.time, { unit: St.unitIndex(this.stats, u, this.time) });
       if (u.drop !== undefined) St.dropKill(this.stats, u.drop); // 0.59
-      if (u.kind === "sniper") { const d = hyp(this.ax[k] - u.x, this.ay[k] - u.y) * C.CELL_M; if (d > this.stats.c.longShot) this.stats.c.longShot = d; }
     } else if (other) St.killBy(this.stats, this.time, { other });
     else if (this.curStrike >= 0) St.killBy(this.stats, this.time, { strike: this.curStrike });
     else St.killBy(this.stats, this.time, { other: "env" });
@@ -2879,9 +2878,9 @@ export class Sim {
     }
     return -1;
   }
-  /** 0.50: buy Troops or a Sniper team at a safe zone mid-battle: a ground squad on the zone's street nearest its middle. */
-  placeFromZone(kind: "garrison" | "sniper", zone: number): string | null { this.fin();
-    if (this.phase !== "battle") return kind === "garrison" ? "Buy Troops at a zone during the battle; in planning place them directly." : "Buy Snipers at a zone during the battle; in planning place them directly.";
+  /** 0.50: buy Troops at a safe zone mid-battle: a ground squad on the zone's street nearest its middle. */
+  placeFromZone(kind: "garrison", zone: number): string | null { this.fin();
+    if (this.phase !== "battle") return "Buy Troops at a zone during the battle; in planning place them directly.";
     const poly = this.zones[zone];
     if (!poly) return "No such zone.";
     const cx = poly.reduce((a, p) => a + p[0], 0) / poly.length, cy = poly.reduce((a, p) => a + p[1], 0) / poly.length;
@@ -2900,7 +2899,7 @@ export class Sim {
   /** 0.50 review I6: the Troops/Sniper build tool in battle. 0.65: a UH-60 flies the squad straight to the clicked
    *  spot (the planning placing rules apply), coming in from the map edge nearest the nearest zone; on a roof it is
    *  inserted fortified, on open ground it holds there. `inbound` keeps the entry point for the marker and flight path. */
-  placeTroopsAt(kind: "garrison" | "sniper", x: number, y: number): string | null { this.fin();
+  placeTroopsAt(kind: "garrison", x: number, y: number): string | null { this.fin();
     if (this.phase !== "battle") return this.place(kind, x, y);
     if (!this.zones.length) return "Draw a safe zone first.";
     let zx = 0, zy = 0, bd = Infinity;
@@ -2939,7 +2938,7 @@ export class Sim {
       if (k < 0 || k >= this.civN || (this.state[k] !== CIV && this.state[k] !== SAFE_CIV)) return "Click a living person to escort.";
       q = { k: "escort", x: Math.floor(this.ax[k]), y: Math.floor(this.ay[k]), who: k };
     } else if (o.k === "fortify") { // 0.50: walk to the street beside that building, then climb
-      if (u.kind !== "garrison" && u.kind !== "sniper") return "Only Troops and Snipers fortify.";
+      if (u.kind !== "garrison") return "Only Troops fortify.";
       const rx = q.x, ry = q.y;
       if (rx < 0 || ry < 0 || rx >= this.w || ry >= this.h || this.map.tile[this.idx(rx, ry)] !== BUILDING || this.buildingId[this.idx(rx, ry)] < 0) return "Click a roof to fortify.";
       if (this.fire.t[this.idx(rx, ry)]) return "That roof is on fire."; // 0.70.1
@@ -3025,7 +3024,7 @@ export class Sim {
       if (!mob || mob.nav === "water" || !u.post || u.extractT !== undefined || u.fort) continue; // 0.50: fortified squads stay up
       let best = -1, bd = Infinity;
       for (const i of cells) { const dx = (i % this.w) - u.x, dy = ((i / this.w) | 0) - u.y, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } }
-      if (u.cmd || u.kind === "garrison" || u.kind === "sniper") { // 0.45: keep its orders for Send back; hold in the zone meanwhile (0.50: Troops/Snipers only move on orders)
+      if (u.cmd || u.kind === "garrison") { // 0.45: keep its orders for Send back; hold in the zone meanwhile (0.50: Troops/Snipers only move on orders)
         u.recallOrders = { orders: u.orders ?? [], holdAt: u.holdAt, standby: u.standby };
         u.orders = []; u.holdAt = [best % this.w, (best / this.w) | 0]; u.standby = false; u.goal = undefined; u.thinkT = 0; u.cmd = true;
         if (u.ai !== "reload" && u.ai !== "leave") u.ai = "hunt";
@@ -3379,7 +3378,7 @@ export class Sim {
   /** 0.60: buy magazines for a battery's reserve: in planning on site now; in battle a sling load to the gun. */
   buyReserve(u: Unit, mags: number): string | null { this.fin();
     const cls = Sup.ammoClass(u.kind);
-    if (cls !== "shells" && cls !== "rockets") return "Only Mortars, Howitzers and HIMARS hold a reserve.";
+    if (cls !== "shells") return "Only Mortars and Howitzers hold a reserve.";
     if (this.phase === "over") return "The battle is over.";
     mags = Math.max(1, Math.floor(mags));
     const price = mags * Sup.cratePrice(cls), mag = C.UNITS[u.kind].ammo;
@@ -3465,7 +3464,7 @@ export class Sim {
         this.orderSupply(zs, { cls, crates: C.AUTO_CRATES, at: 0, auto: true, waveOffs: 0 });
       }
       for (const u of this.units) {
-        const cls = Sup.ammoClass(u.kind); if ((cls !== "shells" && cls !== "rockets") || this.zoneOfUnit(u) !== z || u.deployT) continue;
+        const cls = Sup.ammoClass(u.kind); if (cls !== "shells" || this.zoneOfUnit(u) !== z || u.deployT) continue;
         const full = st.reserve * C.UNITS[u.kind].ammo, sid = St.unitIndex(this.stats, u, this.time);
         if (!Sup.wantsAuto(u.reserve ?? 0, full, zs.orders.some(o => o.unit === sid), true)) continue;
         const price = st.reserve * Sup.cratePrice(cls);
@@ -5532,23 +5531,23 @@ export class Sim {
         u.ammo -= 1;
         u.shotX = this.ax[t]; u.shotY = this.ay[t]; u.shotT = this.time;
         if (spec.splash) {
-          const sDmg = u.kind === "howitzer" || u.kind === "himars" ? C.STRUCT_DMG_HOWITZER : u.kind === "battleship" ? C.STRUCT_DMG_BATTLESHIP : C.STRUCT_DMG_MORTAR;
+          const sDmg = u.kind === "howitzer" ? C.STRUCT_DMG_HOWITZER : u.kind === "battleship" ? C.STRUCT_DMG_BATTLESHIP : C.STRUCT_DMG_MORTAR;
           const rr = rng((this.tick * 40503 + t * 7 + 1) >>> 0); // deterministic scatter
           for (let k = 0; k < (spec.salvo ?? 1); k++) {
             // first shell on the target, the rest of a broadside scattered around it
             const a = rr() * Math.PI * 2, r = k ? spec.splash * (0.8 + rr() * 0.9) : 0;
             const sx = Math.min(this.w - 1, Math.max(0, this.ax[t] + Math.cos(a) * r)), sy = Math.min(this.h - 1, Math.max(0, this.ay[t] + Math.sin(a) * r));
             // 0.28: the shell flies, then explodes where it lands (salvos ripple out a beat apart)
-            const rocket = u.kind === "himars" || u.kind === "reaper";
+            const rocket = u.kind === "reaper";
             const mps = u.kind === "mortar" ? 120 : u.kind === "reaper" ? 350 : rocket ? 300 : 250;
             // a ripple, not a wall of fire: battleship turrets a beat apart, HIMARS rockets leave the pod one by one
-            const ripple = u.kind === "battleship" ? 0.45 : u.kind === "himars" ? 0.6 : 0.18;
+            const ripple = u.kind === "battleship" ? 0.45 : 0.18;
             const fl = this.shoot(u, sx, sy, rocket ? SHOT_ROCKET : SHOT_SHELL, mps, k * ripple);
             this.impacts.push({ x: sx, y: sy, r: spec.splash, dmg: spec.damage, maxHits: spec.maxHits, sDmg, u, t: this.time + fl, color: spec.color });
           }
           continue;
         }
-        this.shoot(u, this.ax[t], this.ay[t], u.kind === "sniper" ? SHOT_SNIPER : SHOT_SMALL, SHOT_MPS[u.kind === "sniper" ? SHOT_SNIPER : SHOT_SMALL]);
+        this.shoot(u, this.ax[t], this.ay[t], SHOT_SMALL, SHOT_MPS[SHOT_SMALL]);
         this.hp[t] -= spec.damage;
         if (this.hp[t] <= 0) { this.state[t] = DEAD; this.recordKill(t, u); }
       }
@@ -5812,7 +5811,7 @@ export class Sim {
         if (t < 0) { so.cooldown = 0; break; }
         so.cooldown += 1 / (st.rate * (u.rateMul ?? 1));
         u.ammo -= 1;
-        const cls = so.role === "sniper" ? SHOT_SNIPER : SHOT_SMALL;
+        const cls = SHOT_SMALL;
         so.shotX = u.shotX = this.ax[t]; so.shotY = u.shotY = this.ay[t]; so.shotT = u.shotT = this.time;
         this.shoot(u, this.ax[t], this.ay[t], cls, SHOT_MPS[cls], 0, so.x, so.y);
         this.hp[t] -= st.damage;
@@ -5840,7 +5839,7 @@ export class Sim {
   /** Target for a direct-fire unit, by its priority. */
   private pickTarget(u: Unit, ox?: number, oy?: number, range?: number) {
     const x = ox ?? u.x + 0.5, y = oy ?? u.y + 0.5, R = range ?? u.range, mode = u.mode ?? "near"; // 0.49: per soldier
-    const walls = this.blockedByWalls(u.kind) || ((u.kind === "garrison" || u.kind === "sniper") && !u.fort); // 0.27: can't shoot through a standing wall (0.50: nor can Troops/Snipers on the ground)
+    const walls = this.blockedByWalls(u.kind) || (u.kind === "garrison" && !u.fort); // 0.27: can't shoot through a standing wall (0.50: nor can Troops/Snipers on the ground)
     const eye = this.sightLine(u.kind) ? this.eyeOf(u) : -1, los = walls || eye >= 0; // 0.33: nor through a building
     if (mode === "near") return los ? this.nearestSeen(x, y, R, walls, eye) : this.nearest(x, y, R, INF, 255, 400);
     const b0x = Math.max(0, ((x - R) / BUCKET) | 0), b1x = Math.min(this.bw - 1, ((x + R) / BUCKET) | 0);
@@ -6022,7 +6021,7 @@ export class Sim {
       const low = u.ammo !== Infinity && u.ammo + (u.reserve ?? 0) < spec.ammo * (rtb ? C.AMMO_RTB : 0.15); // 0.60: spares count
       const hurt = mob.hp !== Infinity && u.hp! < mob.hp * 0.35;
       const crowd = this.countInf(fx, fy, 5, 30);
-      const troop = u.kind === "garrison" || u.kind === "sniper"; // 0.50: no flee, no reload trip, no hunting: orders or hold
+      const troop = u.kind === "garrison"; // 0.50: no flee, no reload trip, no hunting: orders or hold
       if (troop) {
         if (u.cmd) { this.planOrders(u); u.ai = "hunt"; }
         else { u.ai = "hold"; u.goal = undefined; u.nav = undefined; }

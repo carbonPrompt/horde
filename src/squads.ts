@@ -1,4 +1,4 @@
-// 0.49: squads. Garrison, Sniper team and Paratroopers are soldiers, each a firing point that can be bitten and turn.
+// 0.49: squads. Garrison and Paratroopers are soldiers (0.72: the Sniper team retired), each a firing point that can be bitten and turn.
 // Pure helpers (no Sim): squad sizes, per-soldier stats, which rooftop cells make one building, where soldiers stand.
 import * as C from "./config";
 import { BUILDING } from "./map";
@@ -7,7 +7,7 @@ import { soldierName } from "./people";
 export interface Soldier {
   x: number; y: number; // map position (cell units, fractional)
   hp: number; ammo: number; cooldown: number; kills: number;
-  role: "rifle" | "sniper" | "spotter" | "grenadier"; // 0.53: grenadier = the paratroopers' M320
+  role: "rifle" | "grenadier"; // 0.53: grenadier = the paratroopers' M320
   grenades?: number; gCool?: number; // 0.53: grenadier rounds left, seconds to the next round
   name: string; alive: boolean;
   shotX: number; shotY: number; shotT: number; // last shot, for tracers and muzzle flash
@@ -16,19 +16,17 @@ export interface Soldier {
   to?: [number, number]; // 0.52: a rooftop soldier walking to another firing point (cell) while it is quiet
 }
 
-export const SQUAD_KINDS: C.UnitKind[] = ["garrison", "sniper", "para", "police", "militia"]; // 0.52: police and militia too
+export const SQUAD_KINDS: C.UnitKind[] = ["garrison", "para", "police", "militia"]; // 0.52: police and militia too
 
 export function squadSize(kind: C.UnitKind): number {
-  return kind === "garrison" ? C.SQUAD_GARRISON : kind === "sniper" ? C.SQUAD_SNIPER : kind === "para" ? C.SQUAD_PARA
+  return kind === "garrison" ? C.SQUAD_GARRISON : kind === "para" ? C.SQUAD_PARA
     : kind === "police" ? C.SQUAD_POLICE : kind === "militia" ? C.SQUAD_MILITIA : 0;
 }
 
-/** One soldier's share of the unit: a full squad fires what the old single unit fired. The spotter carries a rifle. */
+/** One soldier's share of the unit: a full squad fires what the old single unit fired. */
 export function soldierStats(kind: C.UnitKind, role: Soldier["role"]) {
   const spec = C.UNITS[kind], n = Math.max(1, squadSize(kind));
-  const hp = spec.mobile && (kind === "para" || kind === "police" || kind === "militia") ? spec.mobile.hp / n : C.SOLDIER_HP; // 0.50: Troops/Sniper soldiers keep SOLDIER_HP (0.52: police/militia share their unit hp like para)
-  if (role === "sniper") return { rate: spec.rate!, damage: spec.damage!, range: spec.range, ammo: spec.ammo, hp };
-  if (role === "spotter") return { rate: C.SPOTTER_RATE, damage: C.SPOTTER_DMG, range: Math.min(spec.range, C.UNITS.garrison.range), ammo: spec.ammo * 4, hp };
+  const hp = spec.mobile && (kind === "para" || kind === "police" || kind === "militia") ? spec.mobile.hp / n : C.SOLDIER_HP; // 0.50: Troops soldiers keep SOLDIER_HP (0.52: police/militia share their unit hp like para)
   const mul = kind === "garrison" ? C.GARRISON_FIRE_MUL : 1;
   return { rate: spec.rate! / n, damage: spec.damage! * mul, range: spec.range, ammo: Math.ceil(spec.ammo / n), hp };
 }
@@ -87,7 +85,7 @@ export function roofSlots(ids: Int32Array, w: number, id: number, cx: number, cy
 export function makeSquad(kind: C.UnitKind, slots: [number, number][], nameSeed: number): Soldier[] {
   const seen = new Map<string, number>();
   return slots.map(([x, y], i) => {
-    const role: Soldier["role"] = kind === "sniper" ? (i === 0 ? "sniper" : "spotter") : kind === "para" && i === 1 ? "grenadier" : "rifle";
+    const role: Soldier["role"] = kind === "para" && i === 1 ? "grenadier" : "rifle";
     const st = soldierStats(kind, role), k = x + "," + y, dup = seen.get(k) ?? 0; seen.set(k, dup + 1);
     const ox = dup ? ((dup % 2) ? 0.3 : -0.3) : 0, oy = dup ? (dup > 1 ? 0.3 : -0.3) : 0;
     return { ...(role === "grenadier" ? { grenades: C.GREN_AMMO } : {}), x: x + 0.5 + ox, y: y + 0.5 + oy, hp: st.hp, ammo: st.ammo, cooldown: (i * 0.13) % (1 / st.rate), kills: 0, role, name: soldierName(nameSeed, i), alive: true, shotX: 0, shotY: 0, shotT: -1 };
@@ -96,7 +94,7 @@ export function makeSquad(kind: C.UnitKind, slots: [number, number][], nameSeed:
 
 /** 0.49: the soldier card (clicked soldier): name, job, kills, health, how much of the squad is left. */
 export function soldierCardLines(kind: C.UnitKind, squad: Soldier[], so: Soldier): string[] {
-  const role = so.role === "sniper" ? "Sniper" : so.role === "spotter" ? "Spotter" : so.role === "grenadier" ? `Grenadier (M320, ${so.grenades ?? 0} rounds)` : "Rifleman";
+  const role = so.role === "grenadier" ? `Grenadier (M320, ${so.grenades ?? 0} rounds)` : "Rifleman";
   const max = soldierStats(kind, so.role).hp;
   return [`Pvt. ${so.name}`, role, `Kills ${so.kills}`, `HP ${Math.max(0, Math.round(so.hp))}/${Math.round(max)}`, `Squad ${squad.filter(x => x.alive).length}/${squad.length}`];
 }

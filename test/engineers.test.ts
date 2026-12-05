@@ -64,15 +64,15 @@ test("climbs a closed wall, never a gate", () => {
   const s = mkZ();
   s.closeAllGates();
   const [ox, oy] = outsideAt(s, 2);
-  expect(s.place("turret", ox, oy)).toBeNull();
+  expect(s.place("garrison", ox, oy)).toBeNull(); // (0.72: Troops holding a street outside; the Turret is retired)
   battle(s);
-  const u = s.units.find(v => v.kind === "turret")!; u.deployT = 0; u.ammo = 10; u.reserve = 0; // dry: the magazine fills first (two trips of two crates)
+  const u = s.units.find(v => v.kind === "garrison")!; u.deployT = 0; u.ammo = 10; u.reserve = 0; // dry: the magazine fills first
   const t0 = s.time; let onGate = false;
-  for (let t = 0; t < 330 && u.ammo < C.UNITS.turret.ammo; t += C.DT) { // three crates (1,800-round magazine): three trips
+  for (let t = 0; t < 330 && u.ammo < C.UNITS.garrison.ammo; t += C.DT) {
     s.step(C.DT);
     for (const e of s.engineersOf(0)) if (e.alive && s.inZone[s.idx(e.x | 0, e.y | 0)] === 3) onGate = true;
   }
-  expect(u.ammo).toBe(C.UNITS.turret.ammo);
+  expect(u.ammo).toBe(C.UNITS.garrison.ammo);
   expect(onGate).toBe(false);
   expect(s.time - t0).toBeGreaterThanOrEqual(2 * C.ENGINEER_CLIMB_S);
 }, 240000);
@@ -81,9 +81,9 @@ test("leash", () => {
   const s = mkZ();
   s.closeAllGates();
   const [ox, oy] = outsideAt(s, C.ENGINEER_LEASH + 4);
-  expect(s.place("turret", ox, oy)).toBeNull();
+  expect(s.place("garrison", ox, oy)).toBeNull();
   battle(s);
-  const u = s.units.find(v => v.kind === "turret")!; u.deployT = 0; u.ammo = 10; u.reserve = 0;
+  const u = s.units.find(v => v.kind === "garrison")!; u.deployT = 0; u.ammo = 10; u.reserve = 0;
   for (let t = 0; t < 40; t += C.DT) s.step(C.DT);
   expect(u.ammo).toBe(10); // never served (out of reach)
   for (const e of s.engineersOf(0)) expect(e.job).toBe(null);
@@ -211,22 +211,28 @@ test("an engineer carries up to ENGINEER_CRATES crates and tops up magazine and 
   expect(s0 - s.supply[0].small).toBeGreaterThanOrEqual(C.ENGINEER_CRATES * C.CRATE_SMALL - 60);
 }, 120000);
 
-test("multi-drop: one trip serves two snipers", () => {
-  const s = mkZ();
-  const roofs: [number, number][] = [];
-  for (let i = 0; i < s.inZone.length && roofs.length < 2; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING && s.place("sniper", i % s.w, (i / s.w) | 0) === null) roofs.push([i % s.w, (i / s.w) | 0]);
-  expect(roofs.length).toBe(2);
-  battle(s);
-  for (const e of s.engineersOf(0).slice(1)) e.alive = false;
-  for (const u of s.units) { u.deployT = 0; u.ammo = 0; u.reserve = 0; }
-  const full = C.UNITS.sniper.ammo * (1 + (C.BASIC_LOAD_KIND.sniper ?? 0));
-  let fetches = 0, carried = false;
-  for (let t = 0; t < 200 && s.units.some(u => u.ammo + (u.reserve ?? 0) < full); t += C.DT) {
-    s.step(C.DT); const e = s.engineersOf(0)[0];
-    if (e.carry && !carried) fetches++; carried = !!e.carry;
-  }
-  for (const u of s.units) expect(u.ammo + (u.reserve ?? 0)).toBe(full);
-  expect(fetches).toBe(1);
+test("multi-drop: one trip serves two squads", () => {
+  // (0.72: Troops, now the Sniper team is retired. A Troops squad is called under ENGINEER_RELOAD_FRAC of a full load, so two
+  // need more than three crates: the test carries five, enough for both, to show the rest of a load goes on to the next.)
+  const crates = C.ENGINEER_CRATES; C.TUNABLE.ENGINEER_CRATES[1](5);
+  try {
+    const s = mkZ();
+    const roofs: [number, number][] = [];
+    for (let i = 0; i < s.inZone.length && roofs.length < 2; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING && s.place("garrison", i % s.w, (i / s.w) | 0) === null) roofs.push([i % s.w, (i / s.w) | 0]);
+    expect(roofs.length).toBe(2);
+    battle(s);
+    for (const e of s.engineersOf(0).slice(1)) e.alive = false;
+    const full = C.UNITS.garrison.ammo * (1 + C.BASIC_LOAD_SMALL), onHand = Math.floor(full * C.ENGINEER_RELOAD_FRAC) - 10;
+    for (const u of s.units) { u.deployT = 0; u.ammo = C.UNITS.garrison.ammo; u.reserve = onHand - C.UNITS.garrison.ammo; }
+    expect(2 * (full - onHand)).toBeLessThanOrEqual(5 * C.CRATE_SMALL);
+    let fetches = 0, carried = false;
+    for (let t = 0; t < 200 && s.units.some(u => u.ammo + (u.reserve ?? 0) < full); t += C.DT) {
+      s.step(C.DT); const e = s.engineersOf(0)[0];
+      if (e.carry && !carried) fetches++; carried = !!e.carry;
+    }
+    for (const u of s.units) expect(u.ammo + (u.reserve ?? 0)).toBe(full);
+    expect(fetches).toBe(1);
+  } finally { C.TUNABLE.ENGINEER_CRATES[1](crates); }
 }, 120000);
 
 // ---------- final review fixes ----------

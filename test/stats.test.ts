@@ -53,13 +53,13 @@ function zoneAroundCenter(s: Sim, half = 30): [number, number][] {
   const cx = s.w / 2, cy = s.h / 4;
   return [[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]];
 }
-/** A small battle: zone, a mortar, an APC and a sniper, one airstrike and one firebomb on the crowd, run to 240 s. */
+/** A small battle: zone, a mortar, an APC and Troops, one airstrike and one firebomb on the crowd, run to 240 s. */
 function battleFixture(until = 240, opts: object = {}) {
   const s = new Sim(42, { budget: 80_000_000, civilians: 5000, battleId: "fx", ...opts } as any);
   s.setZone(zoneAroundCenter(s));
   let placed = 0;
   for (let y = 10; y < s.h - 10 && placed < 3; y += 3) for (let x = 10; x < s.w - 10 && placed < 3; x += 3)
-    if (s.inZone[s.idx(x, y)] === 1 && !s.place((["mortar", "apc", "sniper"] as const)[placed], x, y)) placed++;
+    if (s.inZone[s.idx(x, y)] === 1 && !s.place((["mortar", "apc", "garrison"] as const)[placed], x, y)) placed++;
   s.buyAbility("airstrike"); s.buyAbility("firebomb");
   s.startBattle();
   const steps = (sec: number) => { for (let i = 0; i < sec / C.DT; i++) s.step(); };

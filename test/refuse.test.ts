@@ -30,7 +30,7 @@ function streetNear(s: Sim, k: number, r: number): [number, number] | null {
     if (Math.max(Math.abs(dx), Math.abs(dy)) !== d) continue;
     const x = x0 + dx, y = y0 + dy;
     if (x < 1 || y < 1 || x >= s.w - 1 || y >= s.h - 1) continue;
-    if (walkable(s.map.tile[s.idx(x, y)]) && !s.canPlace("turret", x, y)) return [x, y];
+    if (walkable(s.map.tile[s.idx(x, y)]) && !s.canPlace("mortar", x, y)) return [x, y];
   }
   return null;
 }
@@ -97,7 +97,7 @@ test("0.42: a unit parked beside a refuser talks them out after about 20 s", () 
   const s = town(1380); s.startBattle();
   const k = refuserAtHome(s, false); expect(k).toBeGreaterThanOrEqual(0);
   const at = streetNear(s, k, Cfg.PERSUADE_R - 1); expect(at).not.toBeNull();
-  expect(s.place("turret", at![0], at![1])).toBeNull();
+  expect(s.place("mortar", at![0], at![1])).toBeNull();
   const t0 = s.time;
   while (s.time < t0 + Cfg.PERSUADE_S - 5) s.step();
   expect(s.plan[k]).toBe(PLAN_REFUSE);
@@ -112,7 +112,7 @@ test("0.42: a battle saved mid-persuasion replays identically", async () => {
   const { pack, unpack } = await import("../src/snapshot");
   const s = town(1380, 3000); s.startBattle();
   const k = refuserAtHome(s, false); expect(k).toBeGreaterThanOrEqual(0);
-  const at = streetNear(s, k, Cfg.PERSUADE_R - 1)!; s.place("turret", at[0], at[1]);
+  const at = streetNear(s, k, Cfg.PERSUADE_R - 1)!; s.place("mortar", at[0], at[1]);
   const t0 = s.time; while (s.time < t0 + 8) s.step();
   const b = (await unpack(await pack("t", "t", s, {}))).sim as Sim;
   for (let i = 0; i < 20 * 40; i++) { s.step(); b.step(); }

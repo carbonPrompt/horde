@@ -44,7 +44,7 @@ test("0.65: battleship ring never hits people or units", () => {
   const { s, ship, near } = mkShip();
   ship.post = [ship.x, ship.y];
   const [tx, ty] = near[0];
-  expect(s.place("turret", tx, ty) === null || true).toBe(true); // a unit nearby if one fits (planning is over: may be refused)
+  expect(s.place("mortar", tx, ty) === null || true).toBe(true); // a unit nearby if one fits (planning is over: may be refused)
   s.devRemoveCivilians();
   let civ = 0;
   for (const [x, y] of near.slice(1, 16)) for (let k = 0; k < s.civN; k++) if (s.state[k] === DEAD) { s.state[k] = CIV; s.ax[k] = x + 0.5; s.ay[k] = y + 0.5; civ++; break; }

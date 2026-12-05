@@ -10,7 +10,7 @@ function setup(seed: number) {
   const cx = s.w / 2, cy = s.h / 4, half = 30;
   expect(s.setZone([[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]])).toBeNull();
   let n = 0;
-  for (let i = 0; i < s.inZone.length && n < 3; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING && s.place("sniper", i % s.w, (i / s.w) | 0) === null) n++;
+  for (let i = 0; i < s.inZone.length && n < 3; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING && s.place("garrison", i % s.w, (i / s.w) | 0) === null) n++;
   s.startBattle();
   return s;
 }

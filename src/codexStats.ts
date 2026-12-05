@@ -16,7 +16,7 @@ export function statEntries(): CodexEntry[] {
   for (const k of Object.keys(C.UNITS) as C.UnitKind[]) {
     const s = C.UNITS[k], i = C.UNIT_INFO[k];
     out.push({ id: "unit-" + k, section: "units", title: s.name, summary: short(i.role), body: [i.desc, ...i.specials].join("\n\n"),
-      stats: "unit-" + k, since: VER, updated: k === "garrison" || k === "sniper" ? "0.50.0" : k === "para" ? "0.49.0" : VER }); // 0.49: squads; 0.50: Troops, mobile Snipers
+      stats: "unit-" + k, since: VER, updated: k === "garrison" ? "0.50.0" : k === "para" ? "0.49.0" : VER }); // 0.49: squads; 0.50: Troops, mobile Snipers
   }
   for (const k of Object.keys(C.ABILITIES) as C.AbilityKind[]) {
     const a = C.ABILITIES[k];
@@ -33,7 +33,7 @@ export function statEntries(): CodexEntry[] {
 
 const PLACED: Record<C.UnitSpec["on"], string> = { building: "Rooftop", ground: "Street or park", water: "River or canal", zone: "Inside a safe zone", any: "Anywhere" };
 
-/** Label/value rows for an entry's stats key ("unit-sniper", "ability-moab", "support-radio"); [] when unknown. */
+/** Label/value rows for an entry's stats key ("unit-garrison", "ability-moab", "support-radio"); [] when unknown. */
 export function statRows(key: string): [string, string][] {
   const [kind, ...rest] = key.split("-"), k = rest.join("-");
   if (kind === "unit" && k in C.UNITS) {
@@ -44,7 +44,7 @@ export function statRows(key: string): [string, string][] {
       ["Fire rate", `${s.rate} per s`],
       ["Ammo", s.ammo === Infinity ? "Unlimited" : s.ammo.toLocaleString("en-US") + " a magazine (engineers refill it from the zone's stock)"],
       ["Setup time", `${s.deploy} s`]];
-    const squad = k === "garrison" ? `${C.SQUAD_GARRISON} soldiers, forts at least ${C.FORT_SPACING * C.CELL_M} m apart` : k === "sniper" ? `Sniper + spotter, forts at least ${C.FORT_SPACING * C.CELL_M} m apart` : k === "para" ? `${C.SQUAD_PARA} soldiers`
+    const squad = k === "garrison" ? `${C.SQUAD_GARRISON} soldiers, forts at least ${C.FORT_SPACING * C.CELL_M} m apart` : k === "para" ? `${C.SQUAD_PARA} soldiers`
       : k === "police" ? `${C.SQUAD_POLICE} officers` : k === "militia" ? `${C.SQUAD_MILITIA} fighters` : ""; // 0.49 (0.52: police, militia)
     if (squad) rows.splice(1, 0, ["Squad", squad]);
     if (s.mobile) rows.push(["Armor", s.mobile.hp === Infinity ? "Can't be hit" : `${s.mobile.hp} HP`], ["Speed", `${+(s.mobile.speed * C.CELL_M).toFixed(1)} m/s`]);

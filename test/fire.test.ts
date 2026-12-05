@@ -80,7 +80,7 @@ test("units are untouched by fire", () => {
   const cx = s.w / 2, cy = s.h / 4, half = 30;
   s.setZone([[cx - half, cy - half], [cx + half, cy - half], [cx + half, cy + half], [cx - half, cy + half]]);
   let placed = false;
-  for (let i = 0; i < s.inZone.length && !placed; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING && s.place("sniper", i % s.w, (i / s.w) | 0) === null) placed = true;
+  for (let i = 0; i < s.inZone.length && !placed; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING && s.place("garrison", i % s.w, (i / s.w) | 0) === null) placed = true;
   s.startBattle();
   const u = s.units[0];
   light(s.fire, s, disc(s, u.x + 0.5, u.y + 0.5, 3), 10, src(s), () => 0.5);
@@ -574,7 +574,7 @@ test("0.70: no rooftop unit on a burning roof; a collapsed building cell has no 
   const s = spreadBattle(45), [bx, by] = deepBuilding(s);
   s.lightFire(Int32Array.of(s.idx(bx, by)), 60, "napalm", -1);
   expect(s.fire.t[s.idx(bx, by)]).toBeGreaterThan(0);
-  expect(s.place("sniper", bx, by)).toMatch(/fire/);
+  expect(s.place("garrison", bx, by)).toMatch(/fire/);
   const [cx, cy] = deepBuilding(s, 1);
   expect(s.fire.fuel[s.idx(cx, cy)]).toBe(FUEL_BLD);
   s.damageTerrain(cx + 0.5, cy + 0.5, 0.4, 255);
@@ -600,7 +600,7 @@ function roadSpot(s: Sim, r = 2): [number, number] {
 
 test("0.70: soldiers on a burning roof burn; the count and the squad follow", () => {
   const s = troopBattle(), [bx, by] = deepBuilding(s, 3);
-  expect(s.place("sniper", bx, by)).toBeNull();
+  expect(s.place("garrison", bx, by)).toBeNull();
   const u = s.units[s.units.length - 1];
   expect(u.soldiers!.length).toBeGreaterThan(0);
   s.lightFire(disc(s, bx + 0.5, by + 0.5, 3.5), 60, "napalm", -1);

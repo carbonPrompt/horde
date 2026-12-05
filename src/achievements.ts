@@ -47,7 +47,7 @@ export const medalRank = (m: string | null | undefined) => (m ? MEDAL_RANK[m] ??
 const atLeast = (m: string | null, want: string) => medalRank(m) >= MEDAL_RANK[want];
 
 /** Units the player builds (paratroopers come by strike). */
-export const BUILDABLE: string[] = ["garrison", "sniper", "turret", "mortar", "howitzer", "himars", "apc", "tank", "gunboat", "battleship", "apache", "reaper", "police", "militia"];
+export const BUILDABLE: string[] = ["garrison", "mortar", "howitzer", "apc", "tank", "gunboat", "battleship", "apache", "reaper", "police", "militia"];
 /** Strikes delivered from the air (Ground Pounder): everything except artillery and the ship-launched Tomahawk. */
 export const AIR_STRIKES: string[] = ["airstrike", "firebomb", "para", "supply_drop", "moab", "nuke", "a10", "cluster", "gunship"];
 export const ALL_STRIKES: string[] = Object.keys(C.ABILITIES);
@@ -137,8 +137,8 @@ battle("Destruction", "surgical", "Surgical", 3, "Complete a round with 10 or mo
 count("Destruction", "demolition_crew", "Demolition Crew", 1, "Demolish 10 buildings in one battle.", f => f.counters.demolitions, 10);
 
 // Units (20): career kills by unit kind, then five battle ones
-const UNIT_GOALS: [string, number, Tier][] = [["garrison", 25000, 3], ["sniper", 10000, 2], ["turret", 10000, 2], ["mortar", 10000, 2], ["howitzer", 10000, 2],
-  ["himars", 10000, 2], ["apc", 10000, 2], ["tank", 25000, 3], ["gunboat", 10000, 2], ["battleship", 10000, 2], ["apache", 25000, 3], ["reaper", 10000, 2],
+const UNIT_GOALS: [string, number, Tier][] = [["garrison", 25000, 3], ["mortar", 10000, 2], ["howitzer", 10000, 2],
+  ["apc", 10000, 2], ["tank", 25000, 3], ["gunboat", 10000, 2], ["battleship", 10000, 2], ["apache", 25000, 3], ["reaper", 10000, 2],
   ["para", 5000, 2], ["police", 2000, 1], ["militia", 2000, 1]];
 for (const [k, goal, tier] of UNIT_GOALS)
   ccount("Units", `unit_${k}`, `${unitName(k)} Veteran`, tier, `Kill ${n(goal)} infected with ${unitName(k)} across your career.`, c => c.killsByKind[k] ?? 0, goal);
@@ -147,7 +147,6 @@ battle("Units", "combined_arms", "Combined Arms", 3, "Field every buildable unit
 count("Units", "top_gun", "Top Gun", 3, "One unit kills 3,000 infected in one battle.", f => Math.max(0, ...f.units.map(u => u.kills)), 3000);
 battle("Units", "survivor", "Survivor", 3, "One unit kills 1,000 infected in a battle and is never destroyed.", f => f.units.some(u => u.kills >= 1000 && !u.lost),
   f => [Math.max(0, ...f.units.filter(u => !u.lost).map(u => u.kills)), 1000]);
-count("Units", "long_shot", "Long Shot", 2, "Make a Sniper kill at 400 m or more.", f => f.counters.longShot, 400);
 count("Units", "grenadier", "Grenadier", 2, "Paratrooper grenades kill 200 infected in one battle.", f => f.counters.grenadierKills, 200);
 
 // Strikes (14): one single use reaches the number (0.71: + the two water drops, counted per battle)
@@ -226,7 +225,7 @@ battle("People", "back_to_school", "Back to School", 4, "On Insane, every child 
 
 export const ACHIEVEMENTS: AchDef[] = defs;
 export const BY_ID: Record<string, AchDef> = Object.fromEntries(defs.map(d => [d.id, d]));
-for (const [id, unit] of [["exterminator", "%"], ["hold_20", "min"], ["hold_40", "min"], ["long_shot", "m"], ["bill_100m", "$"], ["billion", "$"], ["bill_3b", "$"]] as const) BY_ID[id].unit = unit;
+for (const [id, unit] of [["exterminator", "%"], ["hold_20", "min"], ["hold_40", "min"], ["bill_100m", "$"], ["billion", "$"], ["bill_3b", "$"]] as const) BY_ID[id].unit = unit;
 /** Ids from before 0.59 (their earned dates carry over). */
 export const LEGACY_IDS = ["first_out", "round_one", "gold", "platinum", "evac_10k", "lifts_100", "hold_20", "waves_30", "kills_10k", "light_touch", "scorched",
   "no_losses", "ground_game", "billion", "nuclear", "daily"];

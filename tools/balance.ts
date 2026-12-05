@@ -9,16 +9,16 @@ const runs: [string, number, import("../src/sim").SimOpts][] = process.argv[2] =
   ? C.REAL_CITIES.filter(c => !process.env.REAL_ONLY || c.id === process.env.REAL_ONLY).flatMap(c => (c.areas ?? []).filter(a => !process.env.REAL_AREA || a.id === process.env.REAL_AREA).map(a => [a.key, a.seed, { budget: a.budget, waveMul: a.waveMul, sites: a.sites, speedMul: a.speedMul, realArea: a.key, stand: a.stands[0] }] as [string, number, any]))
   : (process.argv[2] ?? "7,42,1234").split(",").map(n => [`seed ${n}`, Number(n), {}]);
 const spend = process.argv.includes("--spend");
-// 0.48: `--spam garrison|apc|sniper`: the playtester's strategy: one unit kind, as many as money allows, stacked by
+// 0.48: `--spam garrison|apc|tank`: the playtester's strategy: one unit kind, as many as money allows, stacked by
 // the gates from the first second, and every dollar of income goes into more of the same.
 const spamAt = process.argv.indexOf("--spam"), spam = spamAt > 0 ? process.argv[spamAt + 1] as C.UnitKind : null;
-// 0.48: `--mix`: the efficient player the price line rewards: a mixed army (Garrisons and Snipers on the roofs that
-// see the approaches, Turrets and Mortars on the streets by the gates), always buying the kind whose next one is
+// 0.48: `--mix`: the efficient player the price line rewards: a mixed army (Garrisons on the roofs that
+// see the approaches, Mortars on the streets by the gates), always buying the kind whose next one is
 // cheapest for its base price, with spacing, and reinvesting income the same way.
 const mix = process.argv.includes("--mix");
 // 0.49: `--bare`: pads only, no army at all. The control: what the units add over doing nothing.
 const bare = process.argv.includes("--bare");
-const MIX: C.UnitKind[] = ["garrison", "sniper", "turret", "mortar"];
+const MIX: C.UnitKind[] = ["garrison", "mortar"]; // (0.72: Snipers and Turrets retired)
 const useSupport = process.argv.includes("--support");
 // 0.49: `--defend`: what a real player does for the gates on top of any mode: a Repair Yard (it covers the zone's
 // walls and gates) bought before the army, and every unit set to Wall targeting (shoot what claws the wall first).
@@ -96,7 +96,7 @@ for (const [name, seed, opts] of runs) {
   street.sort((a, b) => a[0] - b[0]);
   const spamSpots = spam ? (C.UNITS[spam].on === "ground" ? street : cand) : [];
   const spamBuy = () => { if (!spam) return; for (const [, x, y] of spamSpots) { if (s.remaining() < s.unitCost(spam)) break; s.place(spam, x, y); } };
-  const order: C.UnitKind[] = ["garrison", "sniper", "garrison", "sniper", "garrison", "garrison", "garrison", "sniper"];
+  const order: C.UnitKind[] = ["garrison", "garrison", "garrison", "garrison", "garrison", "garrison", "garrison", "garrison"]; // (0.72: Snipers retired)
   if (!spam) spamBuy();
   // --mix: roofs near the gates by view, streets near the gates by distance
   const mixRoofs = cand.filter(c => c[0] <= 12).sort((a, b) => sees(b[1], b[2]) - sees(a[1], a[2]));

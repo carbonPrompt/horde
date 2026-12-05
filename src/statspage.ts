@@ -38,7 +38,7 @@ const mmss = (s: number) => { const t = Math.max(0, Math.floor(fin(s))); return 
 const medalRank = (m: string | null) => (m ? C.MEDALS.length - C.MEDALS.findIndex(x => x[0] === m) : 0);
 const medalColor = (m: string | null) => C.MEDALS.find(x => x[0] === m)?.[2] ?? "#4b5563";
 const diffName = (d: string) => (C.DIFFICULTY as Record<string, { name: string }>)[d]?.name ?? d;
-const unitName = (k: string) => (C.UNITS as Record<string, { name: string }>)[k]?.name ?? k;
+const unitName = (k: string) => (C.UNITS as Record<string, { name: string }>)[k]?.name ?? C.RETIRED_UNITS[k] ?? k; // (0.72: retired units keep their names in old records)
 const strikeName = (k: string) => (C.ABILITIES as Record<string, { name: string }>)[k]?.name ?? C.STRIKE_NAMES[k] ?? k;
 
 export function filterBattles(h: History, f: StatsFilter): BattleRecord[] {

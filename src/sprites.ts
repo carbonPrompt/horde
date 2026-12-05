@@ -2,7 +2,7 @@
 // Compiled once at startup into offscreen canvases (for 60fps map rendering) and data URLs (for modern UI cards).
 
 export type SpriteKey =
-  | "garrison" | "sniper" | "turret" | "mortar" | "howitzer" | "himars" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper"
+  | "garrison" | "mortar" | "howitzer" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper"
   | "para" | "police" | "militia" | "fireengine"
   | "evac" | "budget" | "repair" | "radio" | "supply" | "command" | "police_b" | "militia_b"
   | "airstrike" | "firebomb" | "supply_drop" | "barrage" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket" | "order" | "c4" | "depot" | "firecharge"
@@ -53,48 +53,6 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "kbbbbbbBBbbbbbbk",
       "kBBBBBBBBBBBBBBk",
       ".kkkkkkkkkkkkkk.",
-    ],
-  },
-  sniper: {
-    accent: "#ffd54f", accentDark: "#ca8a04",
-    grid: [
-      "............kkkk",
-      "...........kllwk",
-      "....kkkkk.klllk.",
-      "...kAAAAAklllk..",
-      "..kAAwwwAAllk...",
-      "..kAkccckAlk....",
-      "..kddddddmlk....",
-      ".kAAmmmmmmllk...",
-      ".kAamllllmddk...",
-      ".kAAmlddlm..k...",
-      "..kkmlddlm..k...",
-      "...kmlddlm......",
-      "..kddk..kddk....",
-      ".kbbBBBBBBBBkk..",
-      "kbbbbBBBBbbbbbk.",
-      "kkkkkkkkkkkkkkk.",
-    ],
-  },
-  turret: {
-    accent: "#ff8a65", accentDark: "#c2410c",
-    grid: [
-      "......kkkk......",
-      ".....kAccAk.....",
-      "....kAwwwwAk....",
-      "....kddddddk....",
-      "...kmmmmmmmmkkkk",
-      "..kAAmllllmllllk",
-      "..kAamllllmddddk",
-      "..kAAmmmmmmmmkkk",
-      "...kddddddddk...",
-      "....kmmAAmmk....",
-      "...kdmAAAAmdk...",
-      "..kddmddddmddk..",
-      ".kddk.kddk.kddk.",
-      "kddk..kddk..kddk",
-      "kkkk..kkkk..kkkk",
-      "................",
     ],
   },
   mortar: {
@@ -474,27 +432,6 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "................",
       "................",
     ].map(r => r.replace(/H/g, "c")),
-  },
-  himars: {
-    accent: "#ff80ab", accentDark: "#be185d",
-    grid: [
-      "................",
-      "................",
-      "....kkkkkkkk....",
-      "...kAAAAAAAAk...",
-      "...kAkAkAkAAk...",
-      "...kAAAAAAAAk...",
-      "...kAkAkAkAAk...",
-      "..kkkkkkkkkkkk..",
-      ".kmmmmmmmkllllk.",
-      ".kmmmmmmmkllclk.",
-      ".kmmmmmmmkllllk.",
-      ".kkkkkkkkkkkkkk.",
-      "..kddk..kddk.kk.",
-      "..kddk..kddk....",
-      "...kk....kk.....",
-      "................",
-    ],
   },
   tank: {
     accent: "#a1887f", accentDark: "#5d4037",

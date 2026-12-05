@@ -308,10 +308,11 @@ function importPlanInner(p: Plan) {
   sim.fieldDirty = true;
   for (const [k, x, y] of p.supports ?? []) if (k === "budget") sim.placeSupport(k, x, y);
   for (const [k, x, y] of p.supports ?? []) if (k !== "budget") sim.placeSupport(k, x, y);
-  let doubled = 0;
+  let doubled = 0, retired = 0;
   const placed: Unit[] = []; // 0.50: plan index -> unit (a placeholder where it didn't fit), for the groups
   for (const [k, x, y, m, ord, sb] of p.units) {
     const err = sim.place(k, x, y);
+    if (!C.UNITS[k]) retired++; // 0.72: Sniper, Turret and HIMARS are gone from the game
     if (err === FORT_CLOSE) doubled++; // 0.65: forts FORT_SPACING apart (0.49 plans could stack squads closer)
     if (err) { placed.push(GONE); continue; } // didn't fit: its orders go with it
     const u = sim.units[sim.units.length - 1];
@@ -325,7 +326,8 @@ function importPlanInner(p: Plan) {
   for (const b of p.c4 ?? []) if (sim.bridges[b] && sim.remaining() >= C.C4_COST) sim.c4.add(b);
   for (const i of p.demo ?? []) sim.toggleDemo(i % sim.w, (i / sim.w) | 0); // 0.38
   for (const i of p.fireCharges ?? []) sim.toggleFireCharge(i % sim.w, (i / sim.w) | 0); // 0.69
-  if (doubled) say(`${doubled === 1 ? "A Troops squad or Sniper team sat" : `${doubled} Troops squads or Sniper teams sat`} closer than 16 m to another fort in this plan; ${doubled === 1 ? "it was" : "they were"} left out.`, 6000);
+  if (doubled) say(`${doubled === 1 ? "A Troops squad sat" : `${doubled} Troops squads sat`} closer than 16 m to another fort in this plan; ${doubled === 1 ? "it was" : "they were"} left out.`, 6000);
+  if (retired) say(`${retired === 1 ? "A Sniper team, Turret or HIMARS" : `${retired} Sniper teams, Turrets or HIMARS`} in this plan ${retired === 1 ? "was" : "were"} left out: those units are retired. The money is back in your budget.`, 7000);
 }
 function newSim(keepPlan: boolean, newSeed = false) {
   closeOutBattle(); // 0.57: a battle left before it ended is recorded as abandoned
@@ -648,7 +650,7 @@ function playCityNow(c: C.CityDef | null, seedOverride?: number) {
   const baseName = dailyDate ? `Daily (${dailyDate}): ${c?.name ?? ""}` : customMap ? `OSM: ${customMap.name}` : c ? c.name : "Quick battle";
   $("cityname").textContent = `${baseName} · ${sim.diff.name}`;
   syncDev();
-  setTool(saved ? "sniper" : "zone"); refreshUi();
+  setTool(saved ? "garrison" : "zone"); refreshUi();
   const mutStr = activeMutators.size ? ` Active mutators: ${[...activeMutators].map(m => C.MUTATORS[m].name).join(", ")}.` : "";
   const planMsg = (saved ? `Your last plan is loaded. Change it or press Start.`
     : "Plan your defense: draw a safe zone, add gates, place units, then Start.") + mutStr;
@@ -1031,7 +1033,6 @@ function setTool(t: Tool) {
     order: "Unit control: select units with Move/Aim (click or drag a box), then right-click where to send them. {key:order.amove} attack-move, {key:order.patrol} patrol, {key:order.escort} escort, {key:order.stop} stop, {key:order.standby} stand by.",
     barrage: C.ABILITIES.barrage.hint, moab: C.ABILITIES.moab.hint, nuke: C.ABILITIES.nuke.hint,
     a10: C.ABILITIES.a10.hint, cluster: C.ABILITIES.cluster.hint, tomahawk: C.ABILITIES.tomahawk.hint, gunship: C.ABILITIES.gunship.hint,
-    himars: "Click a street or park, ideally inside your zone (free reloads). Ripples 6 rockets at the thickest crowd up to 460 m away. Nothing closer than 60 m.",
     tank: "Click a street. An M1 Abrams: machine gun plus a 120 mm main gun, 3,000 HP armor. Patrols, kites, drives home to rearm. Takes strike orders (Order tool).",
     apache: "Click anywhere inside your safe zone. An AH-64 flies over everything, hunting infected near its post with a 30 mm gun and rockets. Takes strike orders (Order tool) anywhere.",
     reaper: "Click anywhere inside your safe zone. An MQ-9 drone loiters over a wide area firing Hellfires at the densest packs. Takes strike orders (Order tool) anywhere.",
@@ -1043,8 +1044,6 @@ function setTool(t: Tool) {
     zone: "Click corners of your safe zone. Click the first corner (or press Enter) to close it. Esc cancels.",
     gate: "Click a crossing to switch gate (blue: civilians get in, weaker) / wall (white: nobody gets in, stronger). In battle you can still close gates.",
     garrison: "Click a roof (they fortify there) or a street in your zone. Troops fire fast at short range. In battle they deploy from the zone.",
-    sniper: "Click a roof (they fortify there) or a street in your zone. Taller buildings give snipers more range (press J to see heights). In battle they deploy from the zone.",
-    turret: "Click a street. Turrets fire very fast but never reload.",
     remove: "Planning: click a unit or support building to remove it for a full refund (or select it with Move/Aim and press Delete). Battle: it stops working and is pulled out after a while, then refunds.",
     battleship: "Click the river. A slow, heavy warship whose guns shell crowds far inland. Set its target (Move map, click it) to cover your walls or civilians on the run.",
     mortar: "Click a street or park. Mortars lob shells far into crowds of infected, but can't hit anything close.",
@@ -1068,8 +1067,8 @@ function closeDraft() {
   else {
     draft = []; buildZone();
     if (battle) { log("info", "zone-added-in-battle", { zones: sim.zones.length, t: +sim.time.toFixed(1), left: sim.remaining() }); say("New safe zone up. Its crossings are open gates.", 4000); setTool("pan"); }
-    else if (extra) { say("Extra safe zone added. Use Clear zone to start over."); setTool("sniper"); }
-    else { say("Safe zone built. Every road crossing is a gate (blue). Wall some off if you like, then place units."); setTool("sniper"); }
+    else if (extra) { say("Extra safe zone added. Use Clear zone to start over."); setTool("garrison"); }
+    else { say("Safe zone built. Every road crossing is a gate (blue). Wall some off if you like, then place units."); setTool("garrison"); }
   }
   refreshUi();
 }
@@ -1140,9 +1139,9 @@ function click(cx: number, cy: number) {
       if (e) say(e); else { say("Boom."); log("info", "depot-blown", { x, y, t: +sim.time.toFixed(1) }); }
       break;
     }
-    case "garrison": case "sniper": case "turret": case "mortar": case "howitzer": case "apc": case "gunboat": case "battleship": case "himars": case "tank": case "apache": case "reaper": case "fireengine": {
+    case "garrison": case "mortar": case "howitzer": case "apc": case "gunboat": case "battleship": case "tank": case "apache": case "reaper": case "fireengine": {
       const placedTip = () => { tip("targeting"); if (tool === "apc" || tool === "tank" || tool === "gunboat") tip("mobile"); }; // 0.41
-      if (!planning && (tool === "garrison" || tool === "sniper")) { const e = sim.placeTroopsAt(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name}: Black Hawk inbound (${C.UNITS[tool].deploy} s)${sim.map.tile[sim.idx(x, y)] === BUILDING ? ", fortifying that roof" : ""}.`, 2500); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } // 0.50 review I6 (0.65: by Black Hawk to the spot)
+      if (!planning && tool === "garrison") { const e = sim.placeTroopsAt(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name}: Black Hawk inbound (${C.UNITS[tool].deploy} s)${sim.map.tile[sim.idx(x, y)] === BUILDING ? ", fortifying that roof" : ""}.`, 2500); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } // 0.50 review I6 (0.65: by Black Hawk to the spot)
       if (!planning) { const e = sim.place(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name} deploying (${C.UNITS[tool].deploy} s).`, 2000); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } const e = sim.place(tool, x, y); if (e) say(e); else placedTip(); break; }
     case "evac": case "budget": case "repair": case "radio": case "supply": case "command": case "police": case "militia": {
       const e = sim.placeSupport(tool, x, y);
@@ -2068,14 +2067,12 @@ function draw(now: number) {
       ctx.fillStyle = u.ammo >= 1 ? spec.color : "#555";
       ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5;
       ctx.beginPath();
-      if (u.kind === "sniper") { ctx.moveTo(px, py - r); ctx.lineTo(px + r, py + r); ctx.lineTo(px - r, py + r); ctx.closePath(); }
-      else if (u.kind === "battleship") { ctx.moveTo(px + r * 2.4, py); ctx.lineTo(px + r * 1.2, py - r * 0.9); ctx.lineTo(px - r * 2, py - r * 0.9); ctx.lineTo(px - r * 2, py + r * 0.9); ctx.lineTo(px + r * 1.2, py + r * 0.9); ctx.closePath(); }
+      if (u.kind === "battleship") { ctx.moveTo(px + r * 2.4, py); ctx.lineTo(px + r * 1.2, py - r * 0.9); ctx.lineTo(px - r * 2, py - r * 0.9); ctx.lineTo(px - r * 2, py + r * 0.9); ctx.lineTo(px + r * 1.2, py + r * 0.9); ctx.closePath(); }
       else if (u.kind === "gunboat") { ctx.moveTo(px + r * 1.6, py); ctx.lineTo(px + r * 0.6, py - r * 0.7); ctx.lineTo(px - r * 1.3, py - r * 0.7); ctx.lineTo(px - r * 1.3, py + r * 0.7); ctx.lineTo(px + r * 0.6, py + r * 0.7); ctx.closePath(); }
       else if (u.kind === "apc") { ctx.roundRect(px - r * 1.3, py - r * 0.8, r * 2.6, r * 1.6, r * 0.4); }
       else if (u.kind === "howitzer") { ctx.rect(px - r * 1.2, py - r * 0.6, r * 2.4, r * 1.2); ctx.moveTo(px, py); ctx.rect(px - r * 0.25, py - r * 1.6, r * 0.5, r); }
       else if (u.kind === "para" || u.kind === "police" || u.kind === "militia") { ctx.moveTo(px, py - r); ctx.lineTo(px + r, py); ctx.lineTo(px, py + r); ctx.lineTo(px - r, py); ctx.closePath(); }
       else if (u.kind === "mortar") { for (let a = 0; a < 6; a++) { const t = a * Math.PI / 3; ctx.lineTo(px + Math.cos(t) * r * 1.15, py + Math.sin(t) * r * 1.15); } ctx.closePath(); }
-      else if (u.kind === "turret") ctx.rect(px - r, py - r, 2 * r, 2 * r);
       else ctx.arc(px, py, r, 0, 7);
       ctx.fill(); ctx.stroke();
     }
@@ -2255,10 +2252,10 @@ function aimArmed(cx: number, cy: number) {
   if (!us.length) { armedCmd = null; return; }
   let e: string | null;
   if (cmd === "fortify") { // 0.51: the Fortify button armed: this click picks the roof
-    const troops = us.filter(u => u.kind === "garrison" || u.kind === "sniper");
+    const troops = us.filter(u => u.kind === "garrison");
     let why: string | null = null, ok = 0;
     for (const u of troops) { const err = sim.issue(u, { k: "fortify", x: Math.floor(cx), y: Math.floor(cy) }, false); if (err) why = err; else ok++; }
-    if (!ok) { say(why ?? "Select Troops or Snipers."); return; }
+    if (!ok) { say(why ?? "Select Troops."); return; }
     armedCmd = null; renderActions(); return;
   }
   if (cmd === "wet") { // 0.71: each selected Fire Engine soaks the area clicked (no formation spread)
@@ -2289,7 +2286,7 @@ function renderGroupbar() {
   const selUnits = new Set(sel.flatMap(e => "unit" in e ? [e.unit] : []));
   bar.querySelectorAll<HTMLButtonElement>(".gslot").forEach((b, n) => {
     const key = b.dataset.key!;
-    const sm = MOCK_GROUPS ? ([{ kind: "garrison", count: 4, health: 1 }, { kind: "garrison", count: 3, health: 0.62 }, { kind: "sniper", count: 2, health: 1 }, { kind: "apc", count: 2, health: 0.35 }, { zone: 0 }, null, { kind: "para", count: 5, health: 0.9 }, null, null, null] as ReturnType<typeof groupSummary>[])[n]
+    const sm = MOCK_GROUPS ? ([{ kind: "garrison", count: 4, health: 1 }, { kind: "garrison", count: 3, health: 0.62 }, { kind: "garrison", count: 2, health: 1 }, { kind: "apc", count: 2, health: 0.35 }, { zone: 0 }, null, { kind: "para", count: 5, health: 0.9 }, null, null, null] as ReturnType<typeof groupSummary>[])[n]
       : groupSummary(sim.groups[n], u => sim.groupAlive(u), u => { const sp = C.UNITS[u.kind]; return sp.mobile?.hp ?? sp.hp ?? 1; });
     const g = sim.groups[n], picked = !MOCK_GROUPS && g && "units" in g && g.units.some(u => selUnits.has(u)) || (!MOCK_GROUPS && g && "zone" in g && selZone === g.zone);
     // 0.54: a picture of the group's most common unit (a zone: the zone icon), the number top-left, count and health
@@ -2338,7 +2335,7 @@ function moveOrder(cx: number, cy: number) {
   }
   if (!us.length) return;
   const x = Math.floor(cx), y = Math.floor(cy), roof = x >= 0 && y >= 0 && x < sim.w && y < sim.h && sim.map.tile[sim.idx(x, y)] === BUILDING;
-  const troop = (u: import("./sim").Unit) => u.kind === "garrison" || u.kind === "sniper";
+  const troop = (u: import("./sim").Unit) => u.kind === "garrison";
   let rest = us;
   if (roof) { // 0.50: fortify that building (0.65: forts FORT_SPACING apart: a squad too close is refused)
     let why: string | null = null, ok = 0;
@@ -2450,9 +2447,9 @@ function renderActions() {
   const label = (b: CardButton) => b.id === "target" ? (armedU ? `Target: ${C.TARGET_LABEL[armedU.unit.mode ?? "near"]}` : "Target")
     : b.id === "remove" && onlyAir ? (os.every(o => !o.arrived) ? "Cancel (charge back)" : "Send home")
     : b.id === "topup" && sq ? `Top up ${C.money(Math.round((sq.squadPaid ?? sq.paid ?? 0) / sq.soldiers!.length))}`
-    : b.id === "buytroops" ? `Buy Troops ${C.money(sim.unitCost("garrison"))}` : b.id === "buysniper" ? `Buy Sniper team ${C.money(sim.unitCost("sniper"))}` : b.label;
+    : b.id === "buytroops" ? `Buy Troops ${C.money(sim.unitCost("garrison"))}` : b.label;
   // 0.51.1: pictures only; the name, hotkey and what it does show in the hover tooltip (data-tip*)
-  const icon = (b: CardButton) => b.id === "buytroops" ? SPRITE_URL.garrison ?? "" : b.id === "buysniper" ? SPRITE_URL.sniper ?? ""
+  const icon = (b: CardButton) => b.id === "buytroops" ? SPRITE_URL.garrison ?? ""
     : orderIcon(b.id === "fortify" && b.label === "Dismount" ? "dismount" : b.id);
   const desc = (b: CardButton) => b.id === "remove" && onlyAir ? "Send the AC-130 home (before it arrives you get the charge back)."
     : b.id === "remove" && sim.phase === "plan" ? "Remove it and get its cost back." : b.id === "remove" ? "A helicopter pulls it out; you get its cost back once it is out."
@@ -2574,7 +2571,7 @@ function invZonesNow(): InvZone[] {
       inbound: zs.orders.map(o => ({ what: o.unit !== undefined ? `${o.crates} magazine${o.crates > 1 ? "s" : ""} for ${(() => { const u = sim.units.find(v => v.sid === o.unit); return u ? label(u) : "a battery"; })()}` : `${(o.crates * Sup.crateRounds(o.cls)).toLocaleString("en-US")} ${o.cls === "small" ? "small arms" : "vehicle rounds"}`, eta: o.at - sim.time })),
       waiting: waitingList(mine.filter(u => u.waitingSupply || u.ai === "supply" || (u.dry && sim.isSupplied(u))).map(u => ({ label: label(u), state: u.dry && u.ammo < 1 && !(u.reserve && u.reserve > 0) ? "dry" as const : u.waitingSupply ? "wall" as const : "way" as const }))), // 0.60.1: dry first
       waitingMoney: !!zs.waitingMoney,
-      batteries: mine.filter(u => { const c = Sup.ammoClass(u.kind); return c === "shells" || c === "rockets"; }).map(u => ({ label: label(u), reserve: Math.floor(u.reserve ?? 0), mag: C.UNITS[u.kind].ammo, unit: sim.sidOf(u) })), // review I3: a stable id, not an array index
+      batteries: mine.filter(u => { const c = Sup.ammoClass(u.kind); return c === "shells"; }).map(u => ({ label: label(u), reserve: Math.floor(u.reserve ?? 0), mag: C.UNITS[u.kind].ammo, unit: sim.sidOf(u) })), // review I3: a stable id, not an array index
     };
   });
 }
@@ -2911,7 +2908,7 @@ function selProbe(): { at: [number, number]; ent?: import("./sim").Unit } | null
 /** 0.51: the info panel with nothing selected or hovered: the zone you clicked, or what to do next. */
 function idleInfo() {
   if (selZone >= 0 && sim.zones[selZone]) {
-    setInfoPanel(`<div class="ip-head"><span class="ip-title">Safe zone ${selZone + 1}</span></div><div class="ip-desc">${sim.phase === "battle" ? "Buy Troops or a Sniper team here: they deploy in this zone (command card)." : "Place Troops on its roofs or streets, build Evac Points and support buildings inside it."} Ctrl+1-0 puts it on a group key.</div>`, "#80cbc4");
+    setInfoPanel(`<div class="ip-head"><span class="ip-title">Safe zone ${selZone + 1}</span></div><div class="ip-desc">${sim.phase === "battle" ? "Buy Troops here: they deploy in this zone (command card)." : "Place Troops on its roofs or streets, build Evac Points and support buildings inside it."} Ctrl+1-0 puts it on a group key.</div>`, "#80cbc4");
     return;
   }
   const nextT = sim.phase === "battle" && Number.isFinite(sim.nextWaveT) ? Math.max(0, Math.round(sim.nextWaveT - sim.time)) : null;
@@ -3295,7 +3292,7 @@ function updateInfoPanel(probe?: [number, number], prefer?: import("./sim").Unit
       setInfoPanel(
         `<div class="ip-head"><span class="ip-title">Interstate / Expressway</span><span class="ip-cost">+25% Speed</span></div>` +
         `<div class="ip-role" style="color:#facc15">${tTile === BRIDGE ? "Interstate Overpass / Bridge (C4)" : "Divided Multi-Lane Highway"}</div>` +
-        `<div class="ip-desc">Wide arterial highway: APCs, fleeing civilians, and advancing hordes move 25% faster along highway lanes. Fortify crossings with heavy gates/turrets or blow highway bridges with C4.</div>`,
+        `<div class="ip-desc">Wide arterial highway: APCs, fleeing civilians, and advancing hordes move 25% faster along highway lanes. Fortify crossings with heavy gates or blow highway bridges with C4.</div>`,
         "#facc15"
       );
       return;
@@ -3843,10 +3840,10 @@ $("cmdorders").addEventListener("click", e => { // 0.51: the orders page of the 
   if (k === "menu") { setMenu(b.dataset.menu2 as MenuId); return; } // 0.63.1: switch menus from the card
   if (k === "move") say("Right-click on the map where to send them (Shift queues).", 2500);
   else if (k === "topup") topUpSelected(); // 0.49
-  else if ((k === "buytroops" || k === "buysniper") && selZone >= 0) { const e = sim.placeFromZone(k === "buytroops" ? "garrison" : "sniper", selZone); if (e) say(e); else { snd.radio(); refreshUi(); renderActions(); } } // 0.50
+  else if (k === "buytroops" && selZone >= 0) { const e = sim.placeFromZone("garrison", selZone); if (e) say(e); else { snd.radio(); refreshUi(); renderActions(); } } // 0.50
   else if (k === "remove") removeSelected(); else if (k === "target") cycleSelected();
   else if (k === "fortify") { // Dismount when they're all up; otherwise the next click on a roof fortifies it
-    const troops = orderable().filter(u => u.kind === "garrison" || u.kind === "sniper");
+    const troops = orderable().filter(u => u.kind === "garrison");
     if (troops.length && troops.every(u => u.fort === "up")) { for (const u of troops) { const err = sim.dismount(u); if (err) say(err); } renderActions(); }
     else runIntent({ k: "arm", cmd: "fortify" });
   }

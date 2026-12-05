@@ -53,8 +53,8 @@ test("0.66: killsNear sums the kills in a disc", () => {
 });
 
 test("0.66: kindsNear lists the kinds that killed there, most first", () => {
-  const by = { tank: grid([[10, 10, 2]]), sniper: grid([[11, 10, 7]]), mortar: grid([[30, 20, 9]]) };
-  expect(kindsNear(by, W, H, 10, 10, 2)).toEqual([["sniper", 7], ["tank", 2]]);
+  const by = { tank: grid([[10, 10, 2]]), garrison: grid([[11, 10, 7]]), mortar: grid([[30, 20, 9]]) };
+  expect(kindsNear(by, W, H, 10, 10, 2)).toEqual([["garrison", 7], ["tank", 2]]);
 });
 
 test("0.66: a map narrower than the view sits in the middle", () => {

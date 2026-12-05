@@ -47,11 +47,6 @@ const MODELS: Partial<Record<UnitKind, Model>> = {
       { grid: [".ddd", "dHHHdg", "dhMhhgggggg", "dhhhd", ".ddd"], pivot: [2.5, 2.5], at: [1, 0], turn: "aim" },
     ],
   },
-  himars: {
-    family: "army", hullTurns: "move", parts: [
-      { grid: [".nn..nn....nn..", "HHHHHHHHHddhhHw", "HdHdHdHdHddhhHw", "HHHHHHHHHddhhHw", ".nn..nn....nn.."], pivot: [7.5, 2.5] },
-    ],
-  },
   howitzer: {
     family: "army", hullTurns: "aim", parts: [
       { grid: ["dd", ".dd", "..ddhhh", "...hhMhgggggggggggg", "..ddhhh", ".dd", "dd"], pivot: [5.5, 3.5] },
@@ -60,12 +55,6 @@ const MODELS: Partial<Record<UnitKind, Model>> = {
   mortar: {
     family: "army", hullTurns: "aim", parts: [
       { grid: ["..bBbB.", ".beeeeb", "beepeeB", "Beeggeb", "beepeeB", ".Beeeeb", "..bBbB."], pivot: [3.5, 3.5] },
-    ],
-  },
-  turret: {
-    family: "army", hullTurns: "none", parts: [
-      { grid: [".bBbBb.", "beeeeeB", "Beeeeeb", "beeeeeB", "Beeeeeb", "beeeeeB", ".bBbBb."], pivot: [3.5, 3.5] },
-      { grid: ["pMggggg"], pivot: [1.5, 0.5], at: [0, 0], turn: "aim" },
     ],
   },
   gunboat: {
@@ -105,7 +94,6 @@ const MODELS: Partial<Record<UnitKind, Model>> = {
 /** Soldiers: little top-down people, formation slots in cells from the unit's center. */
 const SQUADS: Partial<Record<UnitKind, [number, number][]>> = {
   garrison: [[0.6, -0.5], [0.55, 0.6], [-0.6, -0.6], [-0.5, 0.55]],
-  sniper: [[0.2, -0.2], [-0.6, 0.6]],
   para: [[0.7, -0.45], [0.5, 0.7], [-0.6, -0.6], [-0.65, 0.5]],
   police: [[0.6, -0.45], [0.5, 0.6], [-0.6, 0.05]],
   militia: [[0.7, -0.3], [0.3, 0.75], [-0.65, -0.65], [-0.45, 0.45]],
@@ -116,11 +104,8 @@ const KIT: Record<string, Record<string, string>> = {
   para: { u: "#8f8259", v: "#5b5236", h: "#4a5530", s: "#c8a27a" },
   police: { u: "#26385f", v: "#121b30", h: "#1b2a4a", s: "#c8a27a" },
   militia: { u: "#4f6170", v: "#7a5a3a", h: "#6d4c2f", s: "#c8a27a" },
-  sniper: { u: "#5b6a2e", v: "#3c4a1c", h: "#4d5a2a", s: "#c8a27a", G: "#6f7f38", q: "#3a4719" },
 };
 const SOLDIER: Part = { grid: ["..uu", ".uAvu", "uvhhvu", "uvhhvgggg", ".uvvsu", "..uu"], pivot: [3, 3] };
-const SPOTTER: Part = { grid: ["..Gq", ".qGGq", "GqhhqG", "GqhhGgg", ".qGqsG", "..qG"], pivot: [3, 3] };
-const PRONE: Part = { grid: ["..G.q.G.q", ".qGqGGqGqG", "GqGqGqhhGggggggg", ".qGqGGqGqG", "..q.G.q.G"], pivot: [7, 2.5] };
 const SOLDIER_BLOCK = 0.12; // cells per block for people (a soldier is ~0.8 cells across: oversized to read)
 
 export const MODEL_ZOOM = 5, SQUAD_ZOOM = 9;
@@ -227,17 +212,17 @@ export function drawSquad(ctx: CanvasRenderingContext2D, u: Unit, px: number, py
   const smooth = ctx.imageSmoothingEnabled; ctx.imageSmoothingEnabled = false;
   f.forEach(([ox, oy], i) => {
     const [x, y] = at ? [ox, oy] : slot(px, py, s, p.heading, ox, oy);
-    const part = u.kind === "sniper" ? ((at ? u.soldiers?.filter(so => so.alive)[i]?.role === "sniper" : i === 0) ? PRONE : SPOTTER) : SOLDIER;
-    const k = bake(part, pal, true, `${u.kind}:${part === SOLDIER ? "s" : part === PRONE ? "p" : "o"}:${color}`);
+    const part = SOLDIER;
+    const k = bake(part, pal, true, `${u.kind}:s:${color}`);
     const bob = moving ? Math.sin(p.run + i * 1.7) : 0;
     ctx.save(); ctx.translate(x, y); ctx.rotate(face + (i === 0 ? 0 : (i % 2 ? 0.12 : -0.12))); ctx.scale(b, b);
-    if (moving && part !== PRONE) { // legs swinging under the body
+    if (moving) { // legs swinging under the body
       ctx.fillStyle = "#1d1f22";
       ctx.fillRect(-0.5 + bob * 1.6, -1.6, 1.6, 1); ctx.fillRect(-0.5 - bob * 1.6, 0.6, 1.6, 1);
     }
     ctx.drawImage(k.img, -part.pivot[0] - 1, -part.pivot[1] - 1);
-    if (flash && (i === 0 || u.kind !== "sniper") && (i + Math.floor(simTime * 20)) % 2 === 0) { // muzzle flash at the rifle tip
-      const tip = part === PRONE ? 9 : 6.5;
+    if (flash && (i + Math.floor(simTime * 20)) % 2 === 0) { // muzzle flash at the rifle tip
+      const tip = 6.5;
       ctx.fillStyle = "#ffd54f"; ctx.fillRect(tip, -0.9, 1.6, 1.4); ctx.fillStyle = "#fff8e1"; ctx.fillRect(tip + 0.2, -0.6, 0.8, 0.8);
     }
     ctx.restore();

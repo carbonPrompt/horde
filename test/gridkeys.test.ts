@@ -15,7 +15,7 @@ test("grid defaults follow the design tables", () => {
     "group.1": "1", "group.5": "5", "quick.1": "6", "quick.5": "0", pause: " ", alert: "`", "view.heatmap": "h", inventory: "i", "view.heights": "j", "view.ranges": "n",
     "cam.spot1": "f6", "cam.spot2": "f7", "cam.spot3": "f8", "cam.spot4": "f9",
   };
-  const items: [string, string][] = [["garrison", "q"], ["sniper", "w"], ["turret", "e"], ["apc", "r"], ["tank", "t"], ["mortar", "a"], ["howitzer", "s"], ["himars", "d"], ["gunboat", "f"], ["battleship", "g"],
+  const items: [string, string][] = [["garrison", "q"], ["apc", "r"], ["tank", "t"], ["mortar", "a"], ["howitzer", "s"], ["gunboat", "f"], ["battleship", "g"],
     ["apache", "z"], ["reaper", "v"], ["gunship", "b"], ["airstrike", "q"], ["a10", "w"], ["firebomb", "e"], ["cluster", "r"], ["barrage", "t"], ["tomahawk", "a"], ["moab", "s"], ["nuke", "d"],
     ["para", "f"], ["c4", "g"], ["supply_drop", "x"], ["depot", "v"], ["firecharge", "b"], ["evac", "q"], ["command", "w"], ["repair", "e"], ["radio", "r"], ["supply", "t"], ["budget", "a"], ["police", "s"], ["militia", "d"]];
   for (const [t, k] of items) want[`build.${t}`] = k;

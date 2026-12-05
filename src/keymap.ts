@@ -21,8 +21,8 @@ export const MENU_NAME: Record<MenuId, string> = { units: "Units", actions: "Act
 
 // [tool id, label, default letter], in panel order
 const ITEMS: Record<MenuId, [string, string, string][]> = {
-  units: [["garrison", "Troops", "t"], ["sniper", "Sniper", "n"], ["turret", "Turret", "u"], ["mortar", "Mortar", "r"], ["howitzer", "Howitzer", "h"],
-    ["himars", "HIMARS", "i"], ["apc", "APC", "p"], ["tank", "Tank", "k"], ["gunboat", "Gunboat", "o"], ["battleship", "Battleship", "l"],
+  units: [["garrison", "Troops", "t"], ["mortar", "Mortar", "r"], ["howitzer", "Howitzer", "h"],
+    ["apc", "APC", "p"], ["tank", "Tank", "k"], ["gunboat", "Gunboat", "o"], ["battleship", "Battleship", "l"],
     ["apache", "Apache", "c"], ["reaper", "Reaper", "e"], ["gunship", "AC-130", "g"]],
   actions: [["airstrike", "Airstrike", "r"], ["a10", "A-10", "h"], ["firebomb", "Napalm", "f"], ["cluster", "Cluster", "c"], ["barrage", "Barrage", "g"],
     ["tomahawk", "Tomahawk", "t"], ["moab", "MOAB", "o"], ["nuke", "Nuke", "n"], ["para", "Paradrop", "p"], ["c4", "C4", "x"],
@@ -70,7 +70,7 @@ const GRID_ROWS: [string, string][] = [
 ];
 /** Each menu's items by place (GRID_ORDER index; null = a place left for another menu's key, 0.63.1). */
 const GRID_MENU: Record<MenuId, (string | null)[]> = {
-  units: ["garrison", "sniper", "turret", "apc", "tank", "mortar", "howitzer", "himars", "gunboat", "battleship", "apache", null, null, "reaper", "gunship"],
+  units: ["garrison", null, null, "apc", "tank", "mortar", "howitzer", null, "gunboat", "battleship", "apache", null, null, "reaper", "gunship"],
   actions: ["airstrike", "a10", "firebomb", "cluster", "barrage", "tomahawk", "moab", "nuke", "para", "c4", null, "supply_drop", null, "depot", "firecharge"],
   support: ["evac", "command", "repair", "radio", "supply", "budget", "police", "militia", "fireengine", "maffs", null, null, null, null, "bucket"],
 };

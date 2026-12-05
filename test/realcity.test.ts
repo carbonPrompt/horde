@@ -34,10 +34,10 @@ test("roof bonus stops at 14 levels", () => {
   const m = blocks(200, 150, 60);
   const s = new Sim(1, { customMap: m, budget: 50_000_000 } as any);
   let spot: [number, number] | null = null;
-  for (let y = 30; y < 120 && !spot; y++) for (let x = 30; x < 170 && !spot; x++) if (!s.canPlace("sniper", x, y)) spot = [x, y];
+  for (let y = 30; y < 120 && !spot; y++) for (let x = 30; x < 170 && !spot; x++) if (s.map.tile[s.idx(x, y)] === BUILDING && !s.canPlace("garrison", x, y)) spot = [x, y]; // (0.72: Troops on a roof)
   expect(spot).not.toBeNull();
-  expect(s.place("sniper", spot![0], spot![1])).toBeNull();
-  const u = s.units[s.units.length - 1], spec = C.UNITS.sniper;
+  expect(s.place("garrison", spot![0], spot![1])).toBeNull();
+  const u = s.units[s.units.length - 1], spec = C.UNITS.garrison;
   expect(u.range).toBeCloseTo(spec.range + spec.roofBonus * 14, 5);
 });
 
@@ -589,6 +589,6 @@ test("a 0.35 battle snapshot of a real city is refused as another version (revie
   const s = new Sim(1, { realCityId: "denver" } as any);
   const gz = await Snap.pack("0.35.1", "Denver, CO", s, { cityId: "castle-rock" });
   const meta = await Snap.peek(gz);
-  expect(C.VERSION).toBe("0.71.4");
+  expect(C.VERSION).toBe("0.72.0");
   expect(meta!.version === C.VERSION).toBe(false); // main.ts loadBattle refuses it
 }, 60000);
