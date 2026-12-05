@@ -100,13 +100,19 @@ export interface Unit {
   parentSupport?: Support;
   parentUnit?: Unit;
   dismounted?: boolean;
+  /** 0.74: an APC's dismount team (a Troops squad tied to parentUnit, its APC); on the APC: the team is called back in,
+   *  seconds with no infected near, the team's ammo and soldiers while it rides inside, and a team that was wiped out. */
+  /** 0.74 Sustained Fire: kills made under it; the spot its stand-off cell was worked out for (x * 65536 + y) and
+   *  that cell (-1: nowhere in range). */
+  sfKills?: number; sfKey?: number; sfStand?: number;
+  apcTeam?: boolean; teamCall?: boolean; teamQuietT?: number; teamStore?: { ammo: number; hp: number; alive: number }; teamOut?: boolean; teamGone?: boolean;
   deployT?: number; // bought mid-battle: seconds until it is set up
   inbound?: [number, number]; // 0.65: Troops/Snipers by Black Hawk: where the helicopter comes in from (cells), while deploying
   extractT?: number; // being sold mid-battle: seconds until it is pulled out (and refunded)
-  // Mobile units (APC, gunboat, paratroopers, police, militia): their own little brain.
+  // Mobile units (APC, gunboat, paratroopers, Troops): their own little brain.
   post?: [number, number]; // where you put it; it roams within its leash of this
   hp?: number;
-  ai?: "hunt" | "hold" | "flee" | "home" | "reload" | "leave" | "supply"; // 0.60 supply: driving to a spot at the wall to wait for an engineer
+  ai?: "hunt" | "hold" | "flee" | "home" | "reload" | "leave" | "supply" | "board"; // 0.74 board: an APC team walking back in // 0.60 supply: driving to a spot at the wall to wait for an engineer
   recallFrom?: [number, number]; // 0.24: its post before a Recall
   crushT?: number; // 0.25: seconds left slowed from crushing infected
   yieldCiv?: boolean; // 0.25: civilians in its way this tick: it creeps
@@ -127,7 +133,7 @@ export type Phase = "plan" | "battle" | "over";
 export type Entity = { unit: Unit } | { support: Support } | { orbit: Orbit };
 
 /** Something scheduled to happen at battle time `at` (airstrike bombs, fire landing, a para drop). */
-interface Pending { kind: C.AbilityKind | "bomb" | "shell" | "nuke_fire"; at: number; x: number; y: number; x2: number; y2: number; chuteSpawned?: boolean; strike?: number } // 0.57 strike: recorder index
+interface Pending { kind: C.AbilityKind | "bomb" | "nuke_fire"; at: number; x: number; y: number; x2: number; y2: number; chuteSpawned?: boolean; strike?: number } // 0.57 strike: recorder index
 export interface Fallout { x: number; y: number; r: number; until: number; strike?: number }
 export interface Blast { x: number; y: number; r: number; t: number; color: string }
 /** 0.28: what a round looks like in flight: small arms, sniper, cannon, shell, rocket. */
@@ -146,7 +152,7 @@ export interface Orbit {
 }
 export interface Shot { x0: number; y0: number; x1: number; y1: number; t: number; land: number; cls: number; kind: C.UnitKind | "ac130" }
 /** 0.28: a shell or rocket on its way; it explodes (damage, craters, blast) when it lands. */
-interface Impact { x: number; y: number; r: number; dmg: number; maxHits?: number; sDmg: number; u: Unit; t: number; color: string; gren?: boolean } // 0.59 gren: a grenadier's M320 round (achievement counter)
+interface Impact { x: number; y: number; r: number; dmg: number; maxHits?: number; sDmg: number; u: Unit; t: number; color: string; gren?: boolean; sf?: boolean } // 0.74 sf: fired under Sustained Fire. 0.59 gren: a grenadier's M320 round (achievement counter)
 /** Muzzle velocity in meters per second, for flight time (gameplay-compressed for the slow ones). */
 const SHOT_MPS = [900, 950, 1500, 0, 0];
 export interface Crater { x: number; y: number; r: number; t: number; seq: number } // seq: 1, 2, 3... (the renderer paints each once)
@@ -213,6 +219,8 @@ export interface SimOpts {
 }
 
 /** 0.45: cell offsets for spreading a group order, nearest first (ties in a fixed order: deterministic). */
+/** 0.74: unit kinds that take Sustained Fire. */
+const SF_KINDS: ReadonlySet<string> = new Set(["tank", "apc", "garrison", "para", "mortar", "howitzer", "gunboat", "battleship"]);
 const SPREAD: [number, number][] = (() => {
   const out: [number, number][] = [];
   for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (dx * dx + dy * dy <= 16) out.push([dx, dy]);
@@ -474,8 +482,8 @@ export class Sim {
   buildingsCollapsed = 0;
 
   // Abilities, air/ground deployment transports, parachutes, supply crates, and bridges.
-  charges: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, barrage: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, tomahawk: 0, gunship: 0, maffs: 0, bucket: 0 };
-  bought: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, barrage: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, tomahawk: 0, gunship: 0, maffs: 0, bucket: 0 };
+  charges: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, tomahawk: 0, gunship: 0, maffs: 0, bucket: 0 };
+  bought: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, tomahawk: 0, gunship: 0, maffs: 0, bucket: 0 };
   fallout: Fallout[] = [];
   bucketHelos: BucketHelo[] = []; // 0.71: Black Hawks with water buckets working a fire
   orbits: Orbit[] = []; // AC-130s: inbound, on station until `until`, away refueling until `until`, or leaving for good
@@ -487,9 +495,13 @@ export class Sim {
   fireNavVer = 0; // 0.71.4: counts fire changes that move routes (foot squads re-plan around fire when it changes)
   fireRoute = new Set<number>(); fireAsk: number[] = []; // 0.69: blocks cleared for a way around active fire; blocks asked for, in order
   fireCh = new Set<number>(); fireChLit = new Set<number>(); // 0.69: fire charges, by the cell they were planted on; the ones lit
-  guardPosts: { i: number; cd: number; dead: number }[] = []; // 0.38: armed guards on the wall walk
+  guardPosts: { i: number; cd: number; dead: number; z?: number }[] = []; // 0.38: armed guards on the wall walk (0.74: z = the zone whose stock they draw)
+  guardRounds = 0; // 0.74: small-arms rounds the wall guards drew from zone stock
+  private guardDryZ: boolean[] = []; // 0.74: per zone: the guards wanted to fire and the stock was empty
   private guardKey = -1;
   guardKills = 0; guardsLost = 0;
+  /** 0.74: kills made by units on Sustained Fire (Fire for Effect counts these); set while a fire-order shell lands. */
+  sfKills = 0; private curSf = false;
   carriers: { k: number; t: number }[] = []; // 0.38: hidden carriers and when they turn
   private carrierNext = 0;
   carriersTurned = 0;
@@ -728,7 +740,7 @@ export class Sim {
   }
   /** 0.71.4: a cell soldiers on foot won't route through or step into: burning, or close enough for the heat to hurt. */
   hotFoot(i: number) { return this.fire.t[i] > 0 || this.fire.heat[i] <= C.FOOT_HEAT_CLOSE; }
-  /** 0.71.4: a squad walking the streets (paratroopers, Troops, militia): it keeps out of fire. Vehicles drive through. */
+  /** 0.71.4: a squad walking the streets (paratroopers, Troops): it keeps out of fire. Vehicles drive through. */
   footUnit(u: Unit) { return !!u.soldiers && C.UNITS[u.kind].mobile?.nav === "road"; }
   /** 0.27: direct-fire units on the ground (and the gunboat) can't shoot through a standing wall;
    *  artillery, rooftop units and aircraft fire over it. */
@@ -1734,7 +1746,6 @@ export class Sim {
     if (kind === "evac") { if (t !== BUILDING && t !== ROAD && t !== PARK) return `${spec.name}s go on a rooftop, a street or a park.`; }
     else if (t !== BUILDING) return `${spec.name}s go on buildings.`;
     if (!this.unitInZone({ x, y })) return kind === "evac" ? `${spec.name}s must be placed inside a safe zone.` : `${spec.name}s must be placed on a building inside a safe zone.`;
-    if (kind === "militia" && !this.noLimits && this.supports.filter(b => b.kind === "militia").length >= C.MILITIA_MAX) return `Only ${C.MILITIA_MAX} Armories per battle.`;
     if (kind === "repair" && !this.noLimits && this.supports.filter(b => b.kind === "repair").length >= C.REPAIR_MAX) return `Only ${C.REPAIR_MAX} Repair Yards per battle.`; // 0.50 stopgap
     const near = this.overlapAt(spec.foot, x, y);
     if (near) return near;
@@ -1743,6 +1754,7 @@ export class Sim {
   }
 
   placeSupport(kind: C.SupportKind, x: number, y: number): string | null { this.fin();
+    if (!C.SUPPORTS[kind]) return C.RETIRED_NAMES[kind] ? `The ${C.RETIRED_NAMES[kind]} has been retired.` : "No such building."; // 0.74: an old plan can still name one
     const err = this.canPlaceSupport(kind, x, y);
     if (err) return err;
     const spec = C.SUPPORTS[kind];
@@ -1772,9 +1784,9 @@ export class Sim {
     return best;
   }
   entityAt(x: number, y: number): Entity | null {
-    const hit = this.soldierAt(x, y); if (hit) return { unit: hit.unit }; // 0.49: a soldier's dot picks the squad
+    const hit = this.soldierAt(x, y); if (hit) return { unit: this.leaderOf(hit.unit) }; // 0.49: a soldier's dot picks the squad (0.74: a team's, its APC)
     const u = this.units.find(u => u.extractT === undefined && Math.abs(u.x + 0.5 - x) <= 1.5 && Math.abs(u.y + 0.5 - y) <= 1.5);
-    if (u) return { unit: u };
+    if (u) return { unit: this.leaderOf(u) };
     const b = this.supports.find(b => b.extractT === undefined && Math.abs(b.x + 0.5 - x) <= 1.5 && Math.abs(b.y + 0.5 - y) <= 1.5);
     if (b) return { support: b };
     // 0.46: an AC-130, by its plane or the middle of its orbit
@@ -1798,7 +1810,6 @@ export class Sim {
     if ("unit" in e) {
       const u = e.unit;
       if (u.kind === "para") return "Paratroopers can't be sold. They walk home when out of ammo.";
-      if (u.kind === "police" || u.kind === "militia") return "Squads from support buildings or APCs can't be sold directly.";
       if (u.extractT !== undefined) return "Already being pulled out.";
       u.extractT = u.kind === "garrison" ? C.TROOPS_EXTRACT_S : Math.max(5, C.UNITS[u.kind].deploy * C.EXTRACT_MUL); // 0.53.1: Troops 10 s
       if (C.UNITS[u.kind].on !== "water") {
@@ -1867,6 +1878,7 @@ export class Sim {
     return Math.round(s * p);
   }
   buyAbility(k: C.AbilityKind): string | null { this.fin();
+    if (!C.ABILITIES[k]) return C.RETIRED_NAMES[k] ? `The ${C.RETIRED_NAMES[k]} has been retired.` : "No such action."; // 0.74: an old plan can still name one
     if (this.phase === "over") return "The battle is over.";
     if (this.bought[k] >= C.ABILITIES[k].max && !this.noLimits) return `Only ${C.ABILITIES[k].max} ${C.ABILITIES[k].name} available per battle.`;
     const cost = this.abilityCost(k);
@@ -2048,6 +2060,7 @@ export class Sim {
   private stepGuards(dt: number) {
     this.placeGuards();
     if (!this.outbreak) return;
+    for (let z = 0; z < this.guardDryZ.length; z++) if (this.guardsDry(z)) this.stats.c.guardDryS = (this.stats.c.guardDryS ?? 0) + dt; // 0.74
     const roofMul = this.mutators.has("fragile_walls") ? 1.3 : 1, wMax = this.wallMaxHp(), gMax = this.gateMaxHp();
     for (const p of this.guardPosts) {
       if (p.dead) continue;
@@ -2061,6 +2074,12 @@ export class Sim {
       const range = C.GUARD_RANGE * (this.hasActiveSupport("radio", x, y) ? C.RADIO_RANGE_MUL : 1) * roofMul;
       const t = this.guardTarget(x, y, range);
       if (t < 0) { p.cd = 0.3; continue; }
+      // 0.74: every shot is one small-arms round from the zone's stock; at 0 the wall goes quiet until a refill
+      const zi = p.z ??= this.zoneIndexAt(x, y), zs = this.supply[zi];
+      if (zs) {
+        if (zs.small < 1) { if (!this.guardDryZ[zi]) this.ping("ammo", x, y); this.guardDryZ[zi] = true; p.cd = 0.5; continue; }
+        zs.small -= 1; this.guardRounds++; this.guardDryZ[zi] = false;
+      }
       p.cd = 1 / rate;
       const tx = this.ax[t], ty = this.ay[t];
       if (this.shots.length < 4000) this.shots.push({ x0: x, y0: y, x1: tx, y1: ty, t: this.time, land: this.time + Math.max(0.03, hyp(tx - x, ty - y) * C.CELL_M / 900), cls: SHOT_SMALL, kind: "garrison" });
@@ -2071,6 +2090,8 @@ export class Sim {
       }
     }
   }
+  /** 0.74: zone z's wall guards want to fire but its small-arms stock is empty. */
+  guardsDry(z: number): boolean { return !!this.guardDryZ[z] && !!this.supply[z] && this.supply[z].small < 1; }
   /** Live guard posts (for the renderer and stats). */
   guardsAlive() { let n = 0; for (const p of this.guardPosts) if (!p.dead) n++; return n; }
 
@@ -2174,13 +2195,14 @@ export class Sim {
   private recordKill(k: number, u?: Unit, other?: OtherKill) {
     this.kills++;
     if (u) {
-      St.killBy(this.stats, this.time, { unit: St.unitIndex(this.stats, u, this.time) });
+      St.killBy(this.stats, this.time, { unit: St.unitIndex(this.stats, this.leaderOf(u), this.time) }); // 0.74: an APC team's kills are its APC's
       if (u.drop !== undefined) St.dropKill(this.stats, u.drop); // 0.59
     } else if (other) St.killBy(this.stats, this.time, { other });
     else if (this.curStrike >= 0) St.killBy(this.stats, this.time, { strike: this.curStrike });
     else St.killBy(this.stats, this.time, { other: "env" });
     if (this.mutant[k]) this.swimmersKilled++;
     if (u) u.kills++;
+    if (u && (this.curSf || this.fireOrderOf(u))) { u.sfKills = (u.sfKills ?? 0) + 1; this.sfKills++; this.stats.c.sfKills = (this.stats.c.sfKills ?? 0) + 1; } // 0.74
     const cx = Math.max(0, Math.min(this.w - 1, this.ax[k] | 0));
     const cy = Math.max(0, Math.min(this.h - 1, this.ay[k] | 0));
     const ci = cy * this.w + cx;
@@ -2639,18 +2661,6 @@ export class Sim {
           this.igniteTries(p.x, p.y, C.TOMAHAWK_RADIUS * 1.5, C.BLAST_IGNITE_N, "blast", p.strike ?? -1); // 0.70
           this.hurtWalls(p.x, p.y, C.TOMAHAWK_RADIUS, 6000);
           this.blasts.push({ x: p.x, y: p.y, r: C.TOMAHAWK_RADIUS + 2, t: this.time, color: "#ffffff" });
-        } else if (p.kind === "barrage") { // a fire mission: shells land scattered over a few seconds
-          const rr = rng((this.tick * 2246822519 + (p.x * 131 | 0)) >>> 0);
-          for (let i = 0; i < C.BARRAGE_SHELLS; i++) {
-            const a = rr() * 6.2832, d = Math.sqrt(rr()) * C.BARRAGE_RADIUS;
-            this.pending.push({ kind: "shell", at: this.time + rr() * C.BARRAGE_S, x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d, x2: 0, y2: 0, strike: p.strike });
-          }
-        } else if (p.kind === "shell") {
-          const sx = Math.max(0, Math.min(this.w - 1, p.x)), sy = Math.max(0, Math.min(this.h - 1, p.y));
-          this.areaDamage(sx, sy, C.BARRAGE_SPLASH, C.BARRAGE_DMG, true);
-          this.damageTerrain(sx, sy, C.BARRAGE_SPLASH, C.STRUCT_DMG_HOWITZER);
-          this.igniteSpark(sx, sy, C.SPARK_SHELL_P, p.strike ?? -1, C.BARRAGE_SPLASH + 1); // 0.70
-          this.blasts.push({ x: sx, y: sy, r: C.BARRAGE_SPLASH, t: this.time, color: "#f48fb1" });
         } else if (p.kind === "moab") {
           this.areaDamage(p.x, p.y, C.MOAB_RADIUS, 1e6, true);
           this.damageTerrain(p.x, p.y, C.MOAB_RADIUS, 220);
@@ -2920,6 +2930,8 @@ export class Sim {
 
   /** 0.45: give unit u an order; queue = add it after the ones it has (Shift). Error message, or null. */
   issue(u: Unit, o: Order, queue: boolean): string | null { this.fin();
+    u = this.leaderOf(u); // 0.74: an APC's team is ordered through its APC
+    if (o.k === "fire") return this.issueFire(u, o, queue); // 0.74: Sustained Fire (artillery takes this order too)
     if (!this.canOrder(u)) return "This unit can't take orders.";
     if (u.kind === "fireengine") { // 0.71: it drives (near the zone) and sprays; a wet order aims the hose, it doesn't move
       if (o.k === "wet") {
@@ -2970,6 +2982,16 @@ export class Sim {
   /** 0.45: one order for several units. The first gets the clicked cell, the rest the nearest free cells around it
    *  they can go to (same order, so the group doesn't pile onto one spot). Error only if nobody could take it. */
   issueGroup(us: Unit[], o: Order, queue: boolean): string | null { this.fin();
+    us = [...new Set(us.map(u => this.leaderOf(u)))]; // 0.74: an APC and its team are one unit
+    if (o.k === "fire") { // 0.74: every unit on the same spot (no spreading); the ones that can't, one message
+      let ok = 0, bad = 0, err: string | null = null;
+      const n0 = this.orderLog.length, why: string[] = [];
+      for (const u of us) { if (!this.canFireAt(u)) { bad++; continue; } const e = this.issue(u, o, queue); if (e) { err ??= e; why.push(e); } else ok++; }
+      if (ok && bad) this.orderLog.push(bad === 1 ? "One unit can't fire on a spot." : `${bad} units can't fire on a spot.`);
+      if (ok) this.orderLog.push(...why); // review: a unit that refuses inside a group says why (the rest still go)
+      const fresh = [...new Set(this.orderLog.splice(n0))]; this.orderLog.push(...fresh); // each message once (e.g. the civilian warning)
+      return ok ? null : err ?? "This unit can't fire on a spot.";
+    }
     const taken = new Set<number>();
     let err: string | null = null, ok = 0;
     for (const u of us) {
@@ -3060,6 +3082,7 @@ export class Sim {
       if (u.ammo !== Infinity) {
         const cap = spec.ammo;
         u.ammo = Math.max(u.ammo, cap);
+        this.refillTeam(u); // 0.74
       }
       if (C.maxHp(spec) !== undefined && u.hp !== undefined && u.hp > 0) {
         u.hp = C.maxHp(spec)!;
@@ -3137,6 +3160,7 @@ export class Sim {
             if (u.ammo !== Infinity) {
               const cap = spec.ammo;
               if (u.ammo < cap) u.ammo = Math.min(cap, u.ammo + spec.ammo * 0.12 * dt4);
+              this.refillTeam(u); // 0.74
             }
             if (spec.mobile && spec.mobile.hp !== Infinity && u.hp !== undefined && u.hp > 0 && u.hp < spec.mobile.hp) {
               u.hp = Math.min(spec.mobile.hp, u.hp + 20 * dt4);
@@ -3411,7 +3435,7 @@ export class Sim {
   /** 0.60.1: a unit the supply system feeds and reports on: has an ammo class, and is not a paratrooper or an APC's dismount team (they walk home when dry). */
   isSupplied(u: Unit): boolean { return !!Sup.ammoClass(u.kind) && u.kind !== "para" && !u.parentUnit; }
   /** 0.60 review: a unit's stable id (the recorder's index; array positions shift as units go). */
-  sidOf(u: Unit): number { return St.unitIndex(this.stats, u, this.time); }
+  sidOf(u: Unit): number { return St.unitIndex(this.stats, this.leaderOf(u), this.time); }
   unitBySid(sid: number): Unit | undefined { return this.units.find(v => v.sid === sid); }
   setAuto(z: number, on: boolean) { this.fin(); if (this.supply[z]) this.supply[z].auto = on; }
   setPrio(z: number, p: "ammo" | "repair") { this.fin(); if (this.supply[z]) this.supply[z].prio = p; }
@@ -4357,7 +4381,6 @@ export class Sim {
           let p = BITE_P3;
           if (this.state[v] === SAFE_CIV) {
             p *= this.dev.safeBiteMul;
-            if (this.hasActiveSupport("militia", this.ax[v], this.ay[v])) p *= C.MILITIA_BITE_MUL;
           }
           if (r() < p) {
             this.ping(this.state[v] === SAFE_CIV ? "zone" : "bite", this.ax[v], this.ay[v]); // 0.48
@@ -4845,13 +4868,13 @@ export class Sim {
           const tx = this.ax[t], ty = this.ay[t], dist = hyp(tx - x, ty - y) || 1;
           const hitP = wep.accuracy * (1 - C.CIV_FEAR_AIM_PENALTY * f);
           if (r() < hitP) {
-            if (this.shots.length < 4000) this.shots.push({ x0: x, y0: y, x1: tx, y1: ty, t: this.time, land: this.time + Math.max(0.04, dist * C.CELL_M / 900), cls: SHOT_SMALL, kind: "militia" });
+            if (this.shots.length < 4000) this.shots.push({ x0: x, y0: y, x1: tx, y1: ty, t: this.time, land: this.time + Math.max(0.04, dist * C.CELL_M / 900), cls: SHOT_SMALL, kind: "garrison" }); // 0.74: the Troops rifle look
             this.hp[t] -= wep.damage;
             if (this.hp[t] <= 0) { this.state[t] = DEAD; this.civKills++; this.recordKill(t, undefined, "civilian"); }
           } else {
             const baseAng = Math.atan2(ty - y, tx - x), errAng = (r() < 0.5 ? -1 : 1) * (0.12 + 0.28 * f);
             const mDist = dist * (0.85 + r() * 0.35), mx = x + Math.cos(baseAng + errAng) * mDist, my = y + Math.sin(baseAng + errAng) * mDist;
-            if (this.shots.length < 4000) this.shots.push({ x0: x, y0: y, x1: mx, y1: my, t: this.time, land: this.time + Math.max(0.04, mDist * C.CELL_M / 900), cls: SHOT_SMALL, kind: "militia" });
+            if (this.shots.length < 4000) this.shots.push({ x0: x, y0: y, x1: mx, y1: my, t: this.time, land: this.time + Math.max(0.04, mDist * C.CELL_M / 900), cls: SHOT_SMALL, kind: "garrison" }); // 0.74: the Troops rifle look
             if (f > 0.6 && this.dev.friendlyFire && r() < C.CIV_FF_CHANCE) {
               const v = this.nearest(mx, my, 0.9, CIV);
               if (v >= 0 && v !== k && (this.famLead[v] < 0 || this.famLead[v] !== this.famLead[k])) {
@@ -5096,32 +5119,6 @@ export class Sim {
           if (max === undefined || u.hp === undefined || u.hp <= 0 || u.hp >= max) continue;
           const dx = u.x - b.x, dy = u.y - b.y;
           if (dx * dx + dy * dy <= R2) u.hp = Math.min(max, u.hp + C.REPAIR_UNIT_HPS * this.yardMul() * dt4);
-        }
-      } else if (b.kind === "police" || b.kind === "militia") {
-        let active = 0;
-        for (const u of this.units) if (u.parentSupport === b && (u.hp === undefined || u.hp > 0) && u.ai !== "leave") active++;
-        const maxSquads = b.kind === "police" ? C.POLICE_MAX_SQUADS : C.MILITIA_MAX_SQUADS;
-        const spawnEvery = b.kind === "police" ? C.POLICE_SPAWN_S : C.MILITIA_SPAWN_S;
-        if (active < maxSquads) {
-          b.spawnT = (b.spawnT ?? 1.5) - dt;
-          if (b.spawnT <= 0) {
-            const spot = this.findSquadSpawn(b.x, b.y);
-            if (spot) {
-              const ukind: C.UnitKind = b.kind;
-              const uspec = C.UNITS[ukind];
-              this.units.push({
-                kind: ukind, x: spot[0], y: spot[1], range: uspec.range, ammo: uspec.ammo,
-                cooldown: 0.3, kills: 0, shotX: 0, shotY: 0, shotT: -1,
-                mode: ukind === "militia" ? "wall" : "civ",
-                post: [spot[0], spot[1]], hp: uspec.mobile!.hp, ai: "hunt", thinkT: 0, parentSupport: b,
-                soldiers: this.squadFor(ukind, spot[0], spot[1]), // 0.52: officers / militiamen are people (dots that can be bitten)
-              });
-              aurasChanged = true;
-            }
-            b.spawnT = spawnEvery;
-          }
-        } else {
-          b.spawnT = spawnEvery;
         }
       }
     }
@@ -5395,7 +5392,9 @@ export class Sim {
         this.impacts = this.impacts.filter(m => m.t > this.time);
         for (const m of due) {
           const k0 = this.kills;
+          this.curSf = !!m.sf; // 0.74: a Sustained Fire shell's kills count as such even if the order ended in flight
           this.areaDamage(m.x, m.y, m.r, m.dmg, false, m.u, m.maxHits);
+          this.curSf = false;
           if (m.gren) this.stats.c.grenadierKills += this.kills - k0; // 0.59
           // 0.38: direct-fire shells (tank, APC, Apache, Reaper) still fire near the zone but don't crater or wreck
           // buildings inside the no-fire band; artillery never aims into it (farTarget)
@@ -5424,31 +5423,35 @@ export class Sim {
         if (hurt > 0) this.ping("unit", u.x, u.y); // 0.48
       }
       if (u.fort === "climb" || u.fort === "descend") { this.stepFort(u, dt); continue; } // 0.50: busy on the wall: no firing
+      this.stepFireOrder(u); // 0.74: Sustained Fire ends at the reload point (artillery: magazine and reserve empty)
       if (spec.mobile && !u.fort) { this.think(u, dt); if (u.ai === "home" || u.ai === "reload" || u.ai === "leave") continue; }
       if (u.standby) continue; // 0.45: stand by = hold fire
       if (spec.hose) { this.sprayHose(u, dt); continue; } // 0.71: a water cannon, no gun
       if (spec.secondary) this.fireSecondary(u, dt); // 0.65: the battleship's kill ring
       if (u.soldiers) { this.fireSquad(u, dt); continue; } // 0.49: every soldier is a firing point
       while (u.cooldown <= 0 && u.ammo >= 1) {
-        const t = spec.minRange ? this.farTarget(u, spec.minRange) : this.pickTarget(u);
-        if (t < 0) { u.cooldown = 0; break; }
+        const sfo = spec.minRange ? this.fireOrderOf(u) : null, aim = sfo ? this.sfAim(u, sfo) : null; // 0.74: artillery on Sustained Fire shells the spot
+        if (sfo && !aim) { u.cooldown = 0; break; } // (out of reach from here, or every try lands too near the zone: it holds)
+        const t = aim ? -1 : spec.minRange ? this.farTarget(u, spec.minRange) : this.pickTarget(u);
+        if (!aim && t < 0) { u.cooldown = 0; break; }
+        const tx = aim ? aim[0] : this.ax[t], ty = aim ? aim[1] : this.ay[t];
         u.cooldown += 1 / (spec.rate * (u.rateMul ?? 1));
         u.ammo -= 1;
-        u.shotX = this.ax[t]; u.shotY = this.ay[t]; u.shotT = this.time;
+        u.shotX = tx; u.shotY = ty; u.shotT = this.time;
         if (spec.splash) {
           const sDmg = u.kind === "howitzer" ? C.STRUCT_DMG_HOWITZER : u.kind === "battleship" ? C.STRUCT_DMG_BATTLESHIP : C.STRUCT_DMG_MORTAR;
-          const rr = rng((this.tick * 40503 + t * 7 + 1) >>> 0); // deterministic scatter
+          const rr = rng((this.tick * 40503 + (aim ? ((tx * 31 + ty * 977) | 0) : t) * 7 + 1) >>> 0); // deterministic scatter
           for (let k = 0; k < (spec.salvo ?? 1); k++) {
             // first shell on the target, the rest of a broadside scattered around it
             const a = rr() * Math.PI * 2, r = k ? spec.splash * (0.8 + rr() * 0.9) : 0;
-            const sx = Math.min(this.w - 1, Math.max(0, this.ax[t] + Math.cos(a) * r)), sy = Math.min(this.h - 1, Math.max(0, this.ay[t] + Math.sin(a) * r));
+            const sx = Math.min(this.w - 1, Math.max(0, tx + Math.cos(a) * r)), sy = Math.min(this.h - 1, Math.max(0, ty + Math.sin(a) * r));
             // 0.28: the shell flies, then explodes where it lands (salvos ripple out a beat apart)
             const rocket = u.kind === "reaper";
             const mps = u.kind === "mortar" ? 120 : u.kind === "reaper" ? 350 : rocket ? 300 : 250;
             // a ripple, not a wall of fire: battleship turrets a beat apart, HIMARS rockets leave the pod one by one
             const ripple = u.kind === "battleship" ? 0.45 : 0.18;
             const fl = this.shoot(u, sx, sy, rocket ? SHOT_ROCKET : SHOT_SHELL, mps, k * ripple);
-            this.impacts.push({ x: sx, y: sy, r: spec.splash, dmg: spec.damage, maxHits: spec.maxHits, sDmg, u, t: this.time + fl, color: spec.color });
+            this.impacts.push({ x: sx, y: sy, r: spec.splash, dmg: spec.damage, maxHits: spec.maxHits, sDmg, u, t: this.time + fl, color: spec.color, sf: !!this.fireOrderOf(u) });
           }
           continue;
         }
@@ -5462,7 +5465,8 @@ export class Sim {
         if (u.cooldown2 <= 0 && u.ammo >= 1) {
           const cr = cn.range * (u.range / spec.range);
           const walls = this.blockedByWalls(u.kind), eye = this.sightLine(u.kind) ? this.eyeOf(u) : -1;
-          const t = walls || eye >= 0 ? this.nearestSeen(u.x + 0.5, u.y + 0.5, cr, walls, eye) : this.nearest(u.x + 0.5, u.y + 0.5, cr, INF, 255, 400);
+          const cfo = this.fireOrderOf(u); // 0.74: on Sustained Fire the second gun works the circle too
+          const t = cfo ? this.sfTarget(u.x + 0.5, u.y + 0.5, cr, cfo, walls, eye) : walls || eye >= 0 ? this.nearestSeen(u.x + 0.5, u.y + 0.5, cr, walls, eye) : this.nearest(u.x + 0.5, u.y + 0.5, cr, INF, 255, 400);
           if (t < 0) u.cooldown2 = 0;
           else {
             u.cooldown2 += 1 / (cn.rate * (u.rateMul ?? 1));
@@ -5746,6 +5750,8 @@ export class Sim {
     const x = ox ?? u.x + 0.5, y = oy ?? u.y + 0.5, R = range ?? u.range, mode = u.mode ?? "near"; // 0.49: per soldier
     const walls = this.blockedByWalls(u.kind) || (u.kind === "garrison" && !u.fort); // 0.27: can't shoot through a standing wall (0.50: nor can Troops/Snipers on the ground)
     const eye = this.sightLine(u.kind) ? this.eyeOf(u) : -1, los = walls || eye >= 0; // 0.33: nor through a building
+    const sfo = this.fireOrderOf(u);
+    if (sfo) return this.sfTarget(x, y, R, sfo, walls, eye); // 0.74: Sustained Fire
     if (mode === "near") return los ? this.nearestSeen(x, y, R, walls, eye) : this.nearest(x, y, R, INF, 255, 400);
     const b0x = Math.max(0, ((x - R) / BUCKET) | 0), b1x = Math.min(this.bw - 1, ((x + R) / BUCKET) | 0);
     const b0y = Math.max(0, ((y - R) / BUCKET) | 0), b1y = Math.min(this.bh - 1, ((y + R) / BUCKET) | 0);
@@ -5802,6 +5808,7 @@ export class Sim {
       u.fort = "climb"; u.fortT = C.FORTIFY_S; u.fortAt = [head.px!, head.py!];
       return;
     }
+    if (head?.k === "fire") { this.planFire(u, head); return; } // 0.74
     const had = u.orders?.[0];
     u.orders = nextOrder(u.orders ?? [], fx, fy);
     while (u.orders[0]?.k === "escort" && this.escortDone(u.orders[0].who!)) { u.orders = u.orders.slice(1); if (!u.orders.length) u.holdAt = [u.x | 0, u.y | 0]; }
@@ -5890,31 +5897,214 @@ export class Sim {
     return n;
   }
 
+  /** 0.74: units that take Sustained Fire (an APC's team fires on its APC's spot). */
+  canFireAt(u: Unit): boolean { return SF_KINDS.has(u.kind) && !u.apcTeam && u.extractT === undefined; }
+  /** 0.74: the Sustained Fire order this unit is carrying out (an APC team: its APC's), else null. */
+  fireOrderOf(u: Unit): Order | null { const l = this.leaderOf(u), o = l.cmd ? l.orders?.[0] : undefined; return o?.k === "fire" ? o : null; }
+  /** 0.74: can u, standing at (fx, fy), hit the spot (tx, ty): in range, past its minimum, and (direct fire) in sight. */
+  firePosOk(u: Unit, fx: number, fy: number, tx: number, ty: number): boolean {
+    const spec = C.UNITS[u.kind], d = hyp(tx + 0.5 - fx, ty + 0.5 - fy);
+    if (d > u.range || d < (spec.minRange ?? 0)) return false;
+    if (!this.sightLine(u.kind)) return true;
+    const walls = this.blockedByWalls(u.kind) || (u.kind === "garrison" && !u.fort), [sx, sy] = this.sightCell(tx, ty);
+    return this.seen(fx, fy, sx + 0.5, sy + 0.5, walls, this.eyeOf(u));
+  }
+  /** 0.74: the cell a gunner must see to work a spot: the spot itself, or when it is inside a building the nearest
+   *  open cell within 3 (nobody sees into a block; the infected come along the street beside it). */
+  private sightCell(tx: number, ty: number): [number, number] {
+    if (this.map.tile[this.idx(tx, ty)] !== BUILDING) return [tx, ty];
+    for (let r = 1; r <= 3; r++) {
+      let best: [number, number] | null = null, bd = Infinity;
+      for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+        if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+        const x = tx + dx, y = ty + dy;
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h || this.map.tile[this.idx(x, y)] === BUILDING) continue;
+        const d = dx * dx + dy * dy; if (d < bd) { bd = d; best = [x, y]; }
+      }
+      if (best) return best;
+    }
+    return [tx, ty];
+  }
+  /** 0.74: can this unit, where it stands, see and reach the cell (x, y). */
+  canSee(u: Unit, x: number, y: number): boolean { return this.firePosOk(u, u.x + 0.5, u.y + 0.5, x, y); }
+  private issueFire(u: Unit, o: Order, queue: boolean): string | null {
+    if (!this.canFireAt(u)) return u.extractT !== undefined ? "This unit can't take orders." : "This unit can't fire on a spot.";
+    const x = Math.floor(o.x), y = Math.floor(o.y);
+    if (x < 0 || y < 0 || x >= this.w || y >= this.h) return "Click a spot on the map.";
+    const spec = C.UNITS[u.kind], name = u.kind === "garrison" ? "Troops" : spec.name;
+    const [cx, cy] = this.unitCenter(u), d = hyp(x + 0.5 - cx, y + 0.5 - cy);
+    const stays = !spec.mobile || u.fort === "up"; // artillery emplacements and squads up on a roof fire from where they are
+    if (stays) {
+      if (spec.minRange && d < spec.minRange) return `Too close for the ${name}.`;
+      if (d > u.range) return `Out of range for the ${name}.`;
+      if (this.sightLine(u.kind) && !this.firePosOk(u, cx, cy, x, y)) return `No line of sight from the roof.`;
+    }
+    if (spec.minRange && this.strikeBlocked(x + 0.5, y + 0.5, spec.splash ?? 0)) return `Too close to the zone for the ${name}.`;
+    let civ = 0;
+    const R = Math.max(C.SF_RADIUS, spec.minRange ? (spec.splash ?? 0) * C.SF_ART_SCATTER_MUL + (spec.splash ?? 0) : 0);
+    for (let k = 0; k < this.civN && !civ; k++) if (this.state[k] === CIV && hyp(this.ax[k] - x - 0.5, this.ay[k] - y - 0.5) <= R) civ++;
+    if (civ) this.orderLog.push("Civilians at the target: they will be hit.");
+    if (u.fort === "climb" && spec.mobile) { u.fort = undefined; u.fortT = undefined; u.fortAt = undefined; }
+    if (u.ai === "supply" || u.waitingSupply) { u.waitingSupply = false; u.waitAt = undefined; u.needsAmmo = false; u.ai = "hunt"; u.supplyAgainT = this.time + C.SUPPLY_RETRY_S; }
+    const q: Order = { k: "fire", x, y };
+    u.orders = [...(queue && !stays ? u.orders ?? [] : []), q]; u.cmd = true; u.standby = false; u.recallOrders = undefined;
+    u.sfKey = undefined; u.sfStand = undefined;
+    return null;
+  }
+  /** 0.74: a mobile unit on Sustained Fire: hold where it can hit the spot, else drive to the nearest cell that can. */
+  private planFire(u: Unit, o: Order) {
+    const fx = u.x + 0.5, fy = u.y + 0.5, own = this.idx(Math.min(this.w - 1, fx | 0), Math.min(this.h - 1, fy | 0));
+    if (this.firePosOk(u, fx, fy, o.x, o.y)) { if (u.goal !== own || !u.nav) this.navTo(u, own); return; }
+    const key = o.x * 65536 + o.y;
+    if (u.sfKey !== key || u.sfStand === undefined) { u.sfKey = key; u.sfStand = this.fireStand(u, o.x, o.y); }
+    if (u.sfStand >= 0 && (u.goal !== u.sfStand || !u.nav)) this.navTo(u, u.sfStand);
+    if (u.sfStand < 0 || this.cutOff(u)) {
+      this.orderLog.push(`${u.kind === "garrison" ? "Troops" : C.UNITS[u.kind].name} can't get in range of that spot.`);
+      u.orders = (u.orders ?? []).slice(1); u.sfKey = undefined; u.sfStand = undefined;
+      if (!u.orders.length) u.holdAt = [u.x | 0, u.y | 0];
+      u.goal = undefined;
+      this.planOrders(u);
+    }
+  }
+  /** 0.74: the nearest cell this unit can stand on and hit (tx, ty) from: rings inside its range (and past its minimum). */
+  private fireStand(u: Unit, tx: number, ty: number): number {
+    const spec = C.UNITS[u.kind], water = spec.mobile!.nav === "water", minR = spec.minRange ?? 0, sight = this.sightLine(u.kind);
+    const walls = this.blockedByWalls(u.kind) || u.kind === "garrison", eye = spec.eye ?? C.EYE_M, [sx, sy] = this.sightCell(tx, ty);
+    let best = -1, bd = Infinity;
+    for (const f of [0.85, 0.65, 0.45, 0.25]) {
+      const r = Math.max(minR + 1, u.range * f);
+      if (r > u.range) continue;
+      for (let a = 0; a < 32; a++) {
+        const x = Math.round(tx + Math.cos(a * 0.19635) * r), y = Math.round(ty + Math.sin(a * 0.19635) * r);
+        if (x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
+        const n = this.idx(x, y), t = this.map.tile[n];
+        if (water ? (t !== WATER && t !== BRIDGE) : !this.unitPass(n)) continue;
+        if (sight && !this.seen(x + 0.5, y + 0.5, sx + 0.5, sy + 0.5, walls, eye)) continue;
+        const dd = hyp(x - u.x, y - u.y);
+        if (dd < bd) { bd = dd; best = n; }
+      }
+    }
+    return best;
+  }
+  /** 0.74: on Sustained Fire: an infected within SF_SELF of the shooter first, else the nearest one it can hit inside
+   *  SF_RADIUS of the spot. */
+  private sfTarget(x: number, y: number, R: number, o: Order, walls: boolean, eye: number): number {
+    const los = walls || eye >= 0;
+    const self = los ? this.nearestSeen(x, y, Math.min(R, C.SF_SELF), walls, eye) : this.nearest(x, y, Math.min(R, C.SF_SELF), INF, 255, 400);
+    if (self >= 0) return self;
+    const sx = o.x + 0.5, sy = o.y + 0.5, SR = C.SF_RADIUS;
+    if (hyp(sx - x, sy - y) > R + SR) return -1;
+    const b0x = Math.max(0, ((sx - SR) / BUCKET) | 0), b1x = Math.min(this.bw - 1, ((sx + SR) / BUCKET) | 0);
+    const b0y = Math.max(0, ((sy - SR) / BUCKET) | 0), b1y = Math.min(this.bh - 1, ((sy + SR) / BUCKET) | 0);
+    let best = -1, bs = R * R, checks = 600;
+    for (let by = b0y; by <= b1y; by++) for (let bx = b0x; bx <= b1x; bx++)
+      for (let k = this.head[by * this.bw + bx]; k !== -1; k = this.next[k]) {
+        if (--checks <= 0) return best;
+        if (this.state[k] !== INF) continue;
+        const ddx = this.ax[k] - sx, ddy = this.ay[k] - sy;
+        if (ddx * ddx + ddy * ddy > SR * SR) continue;
+        const ex = this.ax[k] - x, ey = this.ay[k] - y, d2 = ex * ex + ey * ey;
+        if (d2 <= bs && (!los || this.seen(x, y, this.ax[k], this.ay[k], walls, eye))) { bs = d2; best = k; }
+      }
+    return best;
+  }
+  /** 0.74: where an artillery round on Sustained Fire lands: a point within splash x SF_ART_SCATTER_MUL of the spot,
+   *  in reach, clear of the no-fire band; null when it can't fire from here. */
+  private sfAim(u: Unit, o: Order): [number, number] | null {
+    const spec = C.UNITS[u.kind], sp = spec.splash ?? 0, R = sp * C.SF_ART_SCATTER_MUL, [cx, cy] = this.unitCenter(u);
+    const r = rng((this.tick * 2654435761 + u.x * 131 + u.y * 7 + o.x) >>> 0);
+    for (let tries = 0; tries < 6; tries++) {
+      const a = r() * 6.2832, d = Math.sqrt(r()) * R, x = o.x + 0.5 + Math.cos(a) * d, y = o.y + 0.5 + Math.sin(a) * d;
+      const dd = hyp(x - cx, y - cy);
+      if (dd > u.range || dd < (spec.minRange ?? 0) || x < 0 || y < 0 || x >= this.w || y >= this.h) continue;
+      if (this.strikeBlocked(x, y, sp)) continue;
+      return [x, y];
+    }
+    return null;
+  }
+  /** 0.74: a Sustained Fire order ends at the reload point (tanks, APCs, squads: AMMO_RTB, spares counted; artillery:
+   *  magazine and reserve empty). Then it is the unit's own call again (a tank heads home to reload). */
+  private stepFireOrder(u: Unit) {
+    const o = u.cmd ? u.orders?.[0] : undefined;
+    if (o?.k !== "fire" || u.ammo === Infinity) return;
+    const spec = C.UNITS[u.kind], left = u.ammo + (u.reserve ?? 0);
+    if (spec.minRange ? left >= 1 : left >= spec.ammo * C.AMMO_RTB) return;
+    u.orders = u.orders!.slice(1); u.sfKey = undefined; u.sfStand = undefined;
+    if (!u.orders.length) { u.cmd = false; u.goal = undefined; u.nav = undefined; u.thinkT = 0; }
+  }
+  /** 0.74: an APC's Troops team while it is out, else null. */
+  teamOf(apc: Unit): Unit | null { return apc.teamOut ? this.units.find(t => t.apcTeam && t.parentUnit === apc && (t.hp === undefined || t.hp > 0)) ?? null : null; }
+  /** 0.74: the unit the player directs: an APC team's APC (the two are one unit to the player), else the unit itself. */
+  leaderOf(u: Unit): Unit { return u.apcTeam && u.parentUnit ? u.parentUnit : u; }
+  /** 0.74: the APC's side: the team gets out when infected come near (unless it is under a move order), is called back
+   *  in when the APC is ordered somewhere or after APC_REMOUNT_S quiet, and a team that died out doesn't come again. */
+  private apcTeamStep(u: Unit, fx: number, fy: number, dt: number) {
+    const team = this.teamOf(u);
+    if (u.teamOut && !team) { u.teamOut = false; u.teamCall = false; u.teamGone = true; return; } // wiped out
+    const near = this.nearest(fx, fy, u.range * 1.1, INF, 255, 80) >= 0;
+    const fo = u.cmd ? u.orders?.[0] : undefined;
+    const ordered = !!(u.cmd && u.orders?.length) && !(fo?.k === "fire" && this.firePosOk(u, fx, fy, fo.x, fo.y)); // 0.74: in position on Sustained Fire, the team gets out to fire too
+    if (!team) {
+      if (!near || ordered || u.teamGone) return;
+      if (u.teamStore && u.teamStore.ammo < 1) return; // out of rounds: it stays aboard until the APC reloads (refillTeam)
+      const sx = Math.max(0, Math.min(this.w - 1, Math.round(u.x))), sy = Math.max(0, Math.min(this.h - 1, Math.round(u.y)));
+      if (!walkable(this.map.tile[this.idx(sx, sy)])) return;
+      const tspec = C.UNITS.garrison, st = u.teamStore, soldiers = this.squadFor("garrison", sx, sy);
+      if (soldiers && st) for (let k = st.alive; k < soldiers.length; k++) soldiers[k].alive = false;
+      this.units.push({
+        kind: "garrison", x: sx, y: sy, range: tspec.range, ammo: st ? st.ammo : C.APC_TEAM_AMMO, cooldown: 0.25, kills: 0,
+        shotX: 0, shotY: 0, shotT: -1, mode: "near", post: [sx, sy], hp: st ? st.hp : tspec.mobile!.hp, ai: "hunt", thinkT: 0, parentUnit: u, apcTeam: true,
+        soldiers, // 0.52: the dismount team gets out as dots (design ruling)
+      });
+      u.dismounted = true; u.teamOut = true; u.teamCall = false; u.teamQuietT = 0;
+      return;
+    }
+    u.teamQuietT = near ? 0 : (u.teamQuietT ?? 0) + dt;
+    if (ordered || u.teamQuietT >= C.APC_REMOUNT_S) u.teamCall = true;
+  }
+  /** 0.74: an APC's resupply also fills its team's rounds (a dry team stays aboard until then). */
+  private refillTeam(u: Unit) { if (u.kind === "apc" && u.teamStore && u.teamStore.ammo < C.APC_TEAM_AMMO) u.teamStore.ammo = C.APC_TEAM_AMMO; }
+  /** 0.74: can a saved plan's orders go back on this unit: a fire-only queue on anything that takes Sustained Fire
+   *  (artillery included), anything else on a unit that takes orders. */
+  planOrdersOk(u: Unit, ord: Order[]): boolean { return ord.length > 0 && ord.every(o => o.k === "fire") ? this.canFireAt(u) : this.canOrder(u); }
+  /** 0.74: the team's side. True when it handled this tick (walking back in, boarding). Its APC gone: it carries on as
+   *  ordinary Troops. Out of ammo: it calls itself back in. */
+  private teamThink(u: Unit, fx: number, fy: number): boolean {
+    const apc = u.parentUnit!;
+    if (apc.extractT !== undefined) { apc.teamOut = false; apc.teamCall = false; u.hp = -1; return true; } // review: pulled out: the team goes with it
+    if ((apc.hp !== undefined && apc.hp <= 0) || !this.units.includes(apc)) { u.parentUnit = undefined; u.apcTeam = false; u.cmd = false; u.ai = "hold"; return false; }
+    if (u.ammo < 1) apc.teamCall = true;
+    if (!apc.teamCall) { u.post = [Math.floor(apc.x), Math.floor(apc.y)]; return false; }
+    if (hyp(apc.x - u.x, apc.y - u.y) <= 1.5) { // aboard
+      apc.teamStore = { ammo: u.ammo, hp: u.hp ?? C.UNITS.garrison.mobile!.hp, alive: u.soldiers ? u.soldiers.filter(so => so.alive).length : C.SQUAD_GARRISON };
+      apc.teamOut = false; apc.teamCall = false; u.hp = -1;
+      return true;
+    }
+    const goal = this.idx(Math.floor(apc.x), Math.floor(apc.y));
+    if (u.goal !== goal || u.ai !== "board") { this.navTo(u, goal); u.ai = "board"; }
+    u.thinkT = 1.5; // no re-plan while walking back in
+    return false; // (walks on through the shared move code)
+  }
+
   /** The brain of an APC, gunboat or paratrooper squad. Re-plans every ~1.5 s, moves every tick. */
   private think(u: Unit, dt: number) {
     const spec = C.UNITS[u.kind], mob = spec.mobile!;
     const fx = u.x + 0.5, fy = u.y + 0.5;
-    if (u.kind === "apc" && !u.dismounted && this.nearest(fx, fy, u.range * 1.1, INF, 255, 80) >= 0) {
-      u.dismounted = true;
-      const mspec = C.UNITS.militia;
-      const sx = Math.max(0, Math.min(this.w - 1, Math.round(u.x))), sy = Math.max(0, Math.min(this.h - 1, Math.round(u.y)));
-      if (walkable(this.map.tile[this.idx(sx, sy)])) {
-        this.units.push({
-          kind: "militia", x: sx, y: sy, range: mspec.range, ammo: 240, cooldown: 0.25, kills: 0,
-          shotX: 0, shotY: 0, shotT: -1, mode: "near", post: [sx, sy], hp: 260, ai: "hunt", thinkT: 0, parentUnit: u,
-          soldiers: this.squadFor("militia", sx, sy), // 0.52: the dismount team gets out as dots (design ruling)
-        });
-      }
-    }
+    if (u.kind === "apc") this.apcTeamStep(u, fx, fy, dt); // 0.74: its Troops team gets out and back in
     // Getting bitten: infected touching it wear it down (boats are out of reach).
     if (mob.hp !== Infinity && (this.tick + u.post![0]) % 4 === 0) {
       const hurt = this.dev.unitDamage ? this.countInf(fx, fy, spec.on === "ground" ? Math.max(1.3, spec.foot * 0.7 + 1.2) : 1.3, spec.on === "ground" ? 16 : 12) * C.MOBILE_HURT_DPS * (spec.clawMul ?? 1) * dt * 4 : 0; // 0.25: armor
       u.hp! -= hurt;
       if (hurt > 0 && !u.parentUnit) this.ping("unit", fx, fy); // 0.48 (an APC's dismounts ping through the APC's own fights)
     }
+    if (u.kind === "apc" && u.teamOut) { // 0.74: it keeps fighting with its team out, but never leaves it behind, and waits while it gets back in
+      const t = this.teamOf(u);
+      if (u.teamCall || (t && hyp(t.x - u.x, t.y - u.y) > C.APC_TEAM_LEASH * 0.7)) return;
+    }
+    if (u.apcTeam && this.teamThink(u, fx, fy)) return; // 0.74
     if (u.ai === "reload") {
       u.reloadT! -= dt * (u.supplied ? 2 : 1);
-      if (u.reloadT! <= 0) { u.ammo = spec.ammo; u.hp = Math.min(mob.hp, u.hp! + mob.hp * 0.5); u.ai = "hunt"; u.thinkT = 0; }
+      if (u.reloadT! <= 0) { u.ammo = spec.ammo; u.hp = Math.min(mob.hp, u.hp! + mob.hp * 0.5); u.ai = "hunt"; u.thinkT = 0; this.refillTeam(u); }
       return;
     }
     u.thinkT = (u.thinkT ?? 0) - dt;
@@ -5922,11 +6112,11 @@ export class Sim {
     if (u.thinkT <= 0) {
       u.thinkT = 1.5;
       if (foot && u.nav && u.goal !== undefined && u.navVer !== this.fireNavVer && (this.fire.n > 0 || u.navFire)) this.navTo(u, u.goal); // 0.71.4: the fire moved: a new way around it
-      const rtb = u.kind === "apc" || u.kind === "tank" || u.kind === "police" || u.kind === "militia"; // 0.65: these come home for ammo
+      const rtb = u.kind === "apc" || u.kind === "tank"; // 0.65: these come home for ammo
       const low = u.ammo !== Infinity && u.ammo + (u.reserve ?? 0) < spec.ammo * (rtb ? C.AMMO_RTB : 0.15); // 0.60: spares count
       const hurt = mob.hp !== Infinity && u.hp! < mob.hp * 0.35;
       const crowd = this.countInf(fx, fy, 5, 30);
-      const troop = u.kind === "garrison"; // 0.50: no flee, no reload trip, no hunting: orders or hold
+      const troop = u.kind === "garrison" && !u.apcTeam; // 0.50: no flee, no reload trip, no hunting: orders or hold (0.74: an APC team hunts by its APC)
       if (troop) {
         if (u.cmd) { this.planOrders(u); u.ai = "hunt"; }
         else { u.ai = "hold"; u.goal = undefined; u.nav = undefined; }
@@ -5950,7 +6140,7 @@ export class Sim {
         }
       } else if ((u.kind === "para" || u.parentUnit) && u.ammo < 1) {
         u.ai = "leave"; // out of ammo: the squad walks back to the zone and is evacuated
-      } else if (crowd >= mob.flee) {
+      } else if (crowd >= mob.flee && !u.apcTeam) {
         u.ai = "flee";
         // run to the reachable spot nearby with the fewest infected, leaning toward the zone
         let best = -1, bs = Infinity;
@@ -5973,7 +6163,7 @@ export class Sim {
         // Hunt: sample spots within the leash; infected chasing civilians count triple.
         const r = rng((this.tick * 7919 + u.post![1] * 31) >>> 0);
         const water = mob.nav === "water", air = mob.nav === "air";
-        const leash = mob.leash * (u.rateMul && u.rateMul > 1 ? C.COMMAND_LEASH_MUL : 1);
+        const leash = u.apcTeam ? C.APC_TEAM_LEASH : mob.leash * (u.rateMul && u.rateMul > 1 ? C.COMMAND_LEASH_MUL : 1); // 0.74: a team stays by its APC
         let best = -1, bs = 2;
         for (let s = 0; s < 40; s++) {
           const a = r() * 6.283, d = r() * leash;
@@ -6007,7 +6197,7 @@ export class Sim {
     if (u.cmd && u.ai === "hunt") { // 0.45: arrived at an order point: the next one right away (not at the next re-plan)
       if (u.standby) return;
       const o = u.orders?.[0];
-      if (o && o.k !== "escort" && arrived(o, fx, fy)) { this.planOrders(u); u.thinkT = 1.5; }
+      if (o && o.k !== "escort" && o.k !== "fire" && arrived(o, fx, fy)) { this.planOrders(u); u.thinkT = 1.5; }
     }
     const ordMove = !!u.cmd && u.orders?.[0]?.k === "move"; // 0.45: a plain move never stops or dodges
     if (hotF && this.hotFoot(mIdx)) { const e = this.fireEscape(cx, cy); if (e) { this.footStep(u, e, sp); return; } } // 0.71.4: in the heat: out first
@@ -6052,7 +6242,9 @@ export class Sim {
       }
       u.kiting = false;
       // Hold still while there is something to shoot (and nothing about to swarm it).
-      if (u.ai === "hunt" && !transit && this.nearestSeen(fx, fy, u.range * 0.75, this.blockedByWalls(u.kind), this.sightLine(u.kind) ? this.eyeOf(u) : -1) >= 0) return; // 0.33: only what it can see
+      const sfo = this.fireOrderOf(u); // 0.74: on Sustained Fire it stops for targets in the circle only (or one right on it)
+      if (u.ai === "hunt" && !transit && (sfo ? this.pickTarget(u) >= 0 && (this.firePosOk(u, fx, fy, sfo.x, sfo.y) || this.nearest(fx, fy, C.SF_SELF, INF, 255, 60) >= 0)
+        : this.nearestSeen(fx, fy, u.range * 0.75, this.blockedByWalls(u.kind), this.sightLine(u.kind) ? this.eyeOf(u) : -1) >= 0)) return; // 0.33: only what it can see
       if (u.nav && u.goal !== undefined) d = this.downhill(u.nav, cx, cy, true);
       const eo = u.cmd ? u.orders?.[0] : undefined; // 0.45: close enough to the family it guards: stand with them
       if (eo?.k === "escort") { const c = this.escortCenter(eo.who!); if (c && hyp(fx - c[0], fy - c[1]) < ESCORT_R) d = null; }
@@ -6251,7 +6443,6 @@ export class Sim {
       return null;
     }
     if (k === "cluster") return this.strikeBlocked(x, y, C.CLUSTER_RADIUS) ? say(false) : null;
-    if (k === "barrage") return this.strikeBlocked(x, y, C.BARRAGE_RADIUS + C.BARRAGE_SPLASH) ? say(false) : null;
     return null;
   }
   /** 0.38: share of the safe zone's cells a nuke or MOAB at (x, y) would reach (0 = clear). For the warning. */
@@ -6568,7 +6759,6 @@ export class Sim {
   atCap(t: string): boolean {
     if (this.noLimits) return false;
     if (t in C.ABILITIES) { const k = t as C.AbilityKind; return this.bought[k] >= C.ABILITIES[k].max && this.charges[k] <= 0; }
-    if (t === "militia") return this.supports.filter(b => b.kind === "militia").length >= C.MILITIA_MAX;
     if (t === "repair") return this.supports.filter(b => b.kind === "repair").length >= C.REPAIR_MAX;
     return false;
   }
@@ -6581,7 +6771,7 @@ export class Sim {
   /** 0.57: one recorder sample (every SAMPLE_S of battle time); also registers units placed since the last one. */
   private sampleStats() {
     const r = this.stats, c = this.counts();
-    for (const u of this.units) if (u.sid === undefined) St.unitIndex(r, u, this.time);
+    for (const u of this.units) if (u.sid === undefined && !u.parentUnit) St.unitIndex(r, u, this.time); // (0.74: an APC team is its APC in the record)
     let strikeKills = 0; for (const x of r.strikes) strikeKills += x.kills;
     const dmg = this.cityDamage();
     this.syncCounters();

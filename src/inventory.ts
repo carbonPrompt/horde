@@ -6,6 +6,7 @@ export interface InvZone {
   name: string; small: number; vehicle: number; capSmall: number; capVehicle: number; rateSmall: number; rateVehicle: number; auto: boolean; prio: "ammo" | "repair";
   engineers: number; depot: number; engineerPrice: number; inbound: { what: string; eta: number }[]; waiting: string[]; waitingMoney: boolean;
   batteries: { label: string; reserve: number; mag: number; unit: number }[];
+  guardsDry?: boolean; // 0.74: the wall guards have no small-arms rounds left
 }
 
 const esc = (t: string) => String(t).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
@@ -44,6 +45,7 @@ export function inventoryHtml(zones: InvZone[], cur: number, money: number, phas
     z.inbound.length ? `Inbound: ${z.inbound.map(i => `${i.what}, ${mmss(i.eta)}`).join("; ")}` : "",
     z.waiting.length ? `Waiting for supply: ${z.waiting.join(", ")}` : "",
     z.waitingMoney ? "Auto-restock is waiting for money." : "",
+    z.guardsDry ? "Wall guards are out of rounds: the walls are silent until small arms come in." : "",
     phase === "plan" ? "Bought now, it is on site when the battle starts. In battle a Chinook brings it." : "",
   ].filter(Boolean).map(l => `<div class="inv-line">${esc(l)}</div>`).join("");
   return tabs + head + rows + (bats ? `<div class="inv-sub">Batteries</div>${bats}` : "") + lines;

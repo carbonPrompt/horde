@@ -247,7 +247,6 @@ export let PING_CELL = 24, PING_GAP_S = 10, PING_LIFE_S = 4;
 export let SQUAD_GARRISON = 4, SQUAD_PARA = 5;
 /** 0.53: the paratroopers' grenadier (design ruling): an M320 round every GREN_RATE s that bursts GREN_SPLASH cells wide. */
 export let GREN_DMG = 300, GREN_SPLASH = 1.8, GREN_MAX_HITS = 8, GREN_EVERY_S = 2, GREN_AMMO = 12, GREN_MIN_PACK = 3;
-export let SQUAD_POLICE = 3, SQUAD_MILITIA = 4; // 0.52: police and militia are people too (design ruling)
 export let BUILDING_MAX_CELLS = 144;
 export let FORT_SPACING = 8; // 0.65: cells (16 m) between two Troops forts; a block holds as many as fit
 export let SQUAD_SPREAD = 6; // cells from where it was placed that a rooftop squad spreads over
@@ -263,7 +262,7 @@ export let REPAIR_MAX = 3; // 0.50 stopgap: most Repair Yards per battle until e
 export let SOLDIER_HP = 100; // a rooftop soldier (paratroopers split their squad HP)
 export const SOLDIER_COLOR = "#5ef07a";
 /** 0.52: every soldier is a green dot; the ring around it says the job (design ruling). Engineers (0.53) get green. */
-export const RING_COLOR: Partial<Record<UnitKind, string>> = { garrison: "#ef4444", para: "#a855f7", police: "#3b82f6", militia: "#f97316" };
+export const RING_COLOR: Partial<Record<UnitKind, string>> = { garrison: "#ef4444", para: "#a855f7" };
 export let EXTRACT_MUL = 1.5; // selling mid-battle: the unit sits out 1.5x its deploy time (at least 5 s) before it is pulled out
 export let TROOPS_EXTRACT_S = 10; // 0.53.1: Troops come in slow (20 s) but the bird pulls them out in 10 s (design ruling)
 export let CRUSH_SLOW_S = 0.8; // 0.25: seconds a tank or APC stays slowed after crushing infected
@@ -288,9 +287,18 @@ export let GATE_CLOSE_S = 4; // 0.30.1: seconds for a gate to close in battle (p
 export let GATE_OPEN_S = 3; // 0.30.1: seconds for a wall section to open into a gate in battle
 
 /** 0.72: units taken out of the game: old saves and records still name them. */
-export const RETIRED_UNITS: Record<string, string> = { sniper: "Sniper", turret: "Turret", himars: "HIMARS" };
-export type UnitKind = "garrison" | "mortar" | "howitzer" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper" | "para" | "police" | "militia" | "fireengine";
-/** Units the player can build directly (paratroopers arrive by ability; police and militia spawn from support buildings). */
+export const RETIRED_UNITS: Record<string, string> = { sniper: "Sniper", turret: "Turret", himars: "HIMARS", police: "Police", militia: "Militia" }; // 0.74: police, militia
+/** 0.74: abilities and support buildings taken out of the game, by id (old plans and records still name them). */
+export const RETIRED_NAMES: Record<string, string> = { barrage: "Artillery Barrage", militia: "Armory", police: "Precinct" };
+/** 0.74: the retired buildings and strikes an old saved plan still holds, by name (each named once, in plan order). */
+export function retiredPlanItems(supports: [string, number, number][], abilities: Record<string, number> | undefined): string[] {
+  const out: string[] = [];
+  for (const [k] of supports) if (RETIRED_NAMES[k] && !out.includes(RETIRED_NAMES[k])) out.push(RETIRED_NAMES[k]);
+  for (const [k, n] of Object.entries(abilities ?? {})) if (n > 0 && RETIRED_NAMES[k] && !out.includes(RETIRED_NAMES[k])) out.push(RETIRED_NAMES[k]);
+  return out;
+}
+export type UnitKind = "garrison" | "mortar" | "howitzer" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper" | "para" | "fireengine";
+/** Units the player can build directly (paratroopers arrive by ability). */
 export const BUILDABLE: UnitKind[] = ["garrison", "mortar", "howitzer", "apc", "tank", "gunboat", "battleship", "apache", "reaper", "fireengine"];
 
 export interface UnitSpec {
@@ -386,20 +394,10 @@ export const UNITS: Record<UnitKind, UnitSpec> = {
     rate: 10, damage: 130, ammo: 450, reloadsInZone: false, color: "#a5d6a7", // 0.53: elite: better shots (100 -> 130)
     mobile: { speed: 2.4, hp: 500, leash: 35, nav: "road", flee: 4 }, // 0.53: elite: tougher (350 -> 500)
   },
-  police: {
-    name: "Police Squad", foot: 2, cost: 0, deploy: 0, on: "any", range: 14, roofBonus: 0,
-    rate: 7, damage: 110, ammo: 350, reloadsInZone: false, color: "#64b5f6",
-    mobile: { speed: 3.2, hp: 450, leash: 55, nav: "road", flee: 5 },
-  },
-  militia: {
-    name: "Militia", foot: 2, cost: 0, deploy: 0, on: "any", range: 15, roofBonus: 0,
-    rate: 5, damage: 90, ammo: 300, reloadsInZone: false, color: "#aed581",
-    mobile: { speed: 2.6, hp: 300, leash: 40, nav: "road", flee: 4 },
-  },
 };
 
-export type SupportKind = "evac" | "budget" | "repair" | "radio" | "supply" | "command" | "police" | "militia";
-export const SUPPORT_KINDS: SupportKind[] = ["evac", "budget", "repair", "radio", "supply", "command", "police", "militia"];
+export type SupportKind = "evac" | "budget" | "repair" | "radio" | "supply" | "command";
+export const SUPPORT_KINDS: SupportKind[] = ["evac", "budget", "repair", "radio", "supply", "command"];
 export interface SupportSpec {
   name: string;
   foot: number; // 0.23: placement footprint, cells per side
@@ -434,16 +432,7 @@ export const SUPPORTS: Record<SupportKind, SupportSpec> = {
     name: "Command Post", foot: 4, cost: 2_400_000, deploy: 10, radius: 50, color: "#ba68c8",
     hint: "Click a building inside your safe zone. Boosts firing rate by 30% and extends patrol range by 25% for units within 100 m.",
   },
-  police: {
-    name: "Precinct", foot: 4, cost: 2_600_000, deploy: 10, radius: 55, color: "#64b5f6",
-    hint: "Click a building inside your safe zone. Dispatches up to 2 autonomous Police Squads that hunt infected and return to reload.",
-  },
-  militia: {
-    name: "Armory", foot: 4, cost: 2_200_000, deploy: 8, radius: 45, color: "#aed581",
-    hint: "Click a building inside your safe zone. Arms up to 2 Militia squads that guard the walls, and reinforces indoor barricades within 90 m. Up to 4 Armories per battle.",
-  },
 };
-export let MILITIA_MAX = 4; // 0.22: most Armories per battle
 export let BUDGET_DISCOUNT = 0.2;
 export let REPAIR_WALL_HPS = 30;
 export let REPAIR_UNIT_HPS = 25;
@@ -493,8 +482,6 @@ export let SUPPLY_WAIT_GATE_D = 5; // cells a unit waiting for supply keeps clea
 export const STOCK_START: Record<Difficulty, [number, number, number]> = { easy: [60, 20, 4], medium: [40, 12, 3], hard: [20, 6, 2], insane: [12, 4, 1] };
 export let COMMAND_RATE_MUL = 1.3;
 export let COMMAND_LEASH_MUL = 1.25;
-export let POLICE_MAX_SQUADS = 2, POLICE_SPAWN_S = 35;
-export let MILITIA_MAX_SQUADS = 2, MILITIA_SPAWN_S = 30, MILITIA_BITE_MUL = 0.5;
 
 // Medal thresholds on % of civilians evacuated (0.10: only people flown or carried out count).
 export const MEDALS: [string, number, string][] = [
@@ -573,7 +560,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.73.0";
+export const VERSION = "0.74.0";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -588,7 +575,7 @@ export const CITIES: CityDef[] = [
   { id: "highgate", name: "Highgate", seed: R.highgate.seed, recipe: R.highgate, budget: 24_000_000, waveMul: 1.25, sites: 5, speedMul: 1.05, clearXp: 400, intro: ["The towers on the point see a long way. Put Troops on the tallest roofs, and watch the bridges on the west channel."],   blurb: "Towers on a peninsula. The rooftops see for miles." },
   { id: "tidewater", name: "Tidewater", seed: R.tidewater.seed, recipe: R.tidewater, budget: 24_000_000, waveMul: 1.4, sites: 5, speedMul: 1.1, clearXp: 450, intro: ["The harbor is deep. A Battleship can sit in the estuary and shell both banks, and Gunboats can patrol the river."],  blurb: "A deep harbor. Bring the navy in close." },
   { id: "seven-isles", name: "Seven Isles", seed: R["seven-isles"].seed, recipe: R["seven-isles"], budget: 22_000_000, waveMul: 1.55, sites: 6, speedMul: 1.1, clearXp: 500, intro: ["Every island is joined by bridges. Hold the bridges or you will fight on every shore; air units cover more than one island."],  blurb: "Islands and bridges. Rule the air." },
-  { id: "marrow-delta", name: "Marrow Delta", seed: R["marrow-delta"].seed, recipe: R["marrow-delta"], budget: 20_000_000, waveMul: 1.7, sites: 7, speedMul: 1.15, clearXp: 550, intro: ["The river splits three ways. Artillery behind the water can reach every branch; a Barrage clears a bridgehead."],  blurb: "The river splits three ways. Artillery country." },
+  { id: "marrow-delta", name: "Marrow Delta", seed: R["marrow-delta"].seed, recipe: R["marrow-delta"], budget: 20_000_000, waveMul: 1.7, sites: 7, speedMul: 1.15, clearXp: 550, intro: ["The river splits three ways. Artillery behind the water can reach every branch; put Sustained Fire on a bridgehead."],  blurb: "The river splits three ways. Artillery country." },
   { id: "port-royal", name: "Port Royal", seed: R["port-royal"].seed, recipe: R["port-royal"], budget: 20_000_000, waveMul: 1.9, sites: 8, speedMul: 1.15, clearXp: 600, intro: ["Everything is unlocked now, the Tactical Nuke too. One per battle. Make it count, and keep your own people clear.", "Coast, river and lake together. Everything you have learned, all at once."], blurb: "Coast, river and lake. Everything you've learned, all at once." },
 ];
 /** 0.34 and earlier campaign ids: a save with medals on N of them opens the first N+1 new cities. */
@@ -694,7 +681,7 @@ export function dailyChallengeFor(dateStr = todayDateStr()): { date: string; cit
 }
 
 /** Battle abilities: bought with budget while planning (each purchase is one use), fired during the battle. */
-export type AbilityKind = "airstrike" | "firebomb" | "para" | "supply_drop" | "barrage" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket";
+export type AbilityKind = "airstrike" | "firebomb" | "para" | "supply_drop" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket";
 export interface AbilitySpec { name: string; cost: number; max: number; delay: number; color: string; hint: string } // max: available per battle (real-world stockpiles)
 export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
   airstrike: { name: "Airstrike", cost: 1_200_000, max: 12, delay: 3, color: "#ff5252",
@@ -705,8 +692,6 @@ export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
     hint: "Click a street or roof. A C-130J Hercules flies over and drops an elite airborne squad on parachutes 3 s later, with a grenadier. Up to 6 squads can be deployed at a time." },
   supply_drop: { name: "Supply Drop", cost: 500_000, max: 8, delay: 3.5, color: "#4fc3f7",
     hint: "Click near your units or walls. A C-130J drops 4 GPS-guided supply crates 3.5 s later: refills 100% ammo, heals mobile units, repairs walls within 70 m, and leaves an active field depot for 45 s." },
-  barrage: { name: "Artillery Barrage", cost: 900_000, max: 8, delay: 6, color: "#f48fb1",
-    hint: "Click a spot. An off-map howitzer battery fires a 16-shell fire mission over 5 s into a 56 m circle, 6 s after the call. Craters streets, collapses buildings. Hurts civilians too." },
   moab: { name: "MOAB", cost: 2_500_000, max: 2, delay: 8, color: "#ffcc80",
     hint: "Click a spot. An MC-130 drops a GBU-43 MOAB 8 s later: a 56 m blast that kills everything in it, civilians included, flattens buildings and batters walls." },
   maffs: { name: "MAFFS Water Drop", cost: 900_000, max: 4, delay: 5, color: "#4fc3f7", // 0.71
@@ -724,7 +709,6 @@ export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
   nuke: { name: "Tactical Nuke", cost: 28_000_000, max: 2, delay: 15, color: "#76ff03",
     hint: "LAST RESORT. Click a spot. 15 s later a tactical nuclear warhead erases everything within 160 m: infected, civilians (even inside a zone), walls and buildings. Fallout lingers 90 s and kills anything that stays in it. Costs 500 XP." },
 };
-export let BARRAGE_RADIUS = 14, BARRAGE_SHELLS = 16, BARRAGE_S = 5, BARRAGE_SPLASH = 4, BARRAGE_DMG = 700;
 export let MOAB_RADIUS = 28, MOAB_WALL_DMG = 5000;
 export let NUKE_RADIUS = 80, FALLOUT_RADIUS = 65, FALLOUT_S = 90, FALLOUT_DPS = 400, FALLOUT_CIV_P = 0.03; // civilian death chance per 0.2 s
 export let NUKE_XP_PENALTY = 500;
@@ -774,6 +758,14 @@ export let FIELD_SWAP_TICKS = 10;
 /** 0.73: the civilians' spread rebuild (fire) does the map in this many pieces a stage (prep, queue, directions): 6 since 0.73
  *  (3 before; a third of the map's directions in one step stalled a frame after a nuke). */
 export let CIV_BUILD_PARTS = 6;
+/** 0.74: an APC's Troops team gets back in after this long with no infected in range (s), and while out keeps within
+ *  APC_TEAM_LEASH cells of its APC (the APC stays parked while its team is out). */
+export let APC_REMOUNT_S = 8, APC_TEAM_LEASH = 10;
+/** 0.74: the rounds an APC's team carries (as before 0.74). */
+export let APC_TEAM_AMMO = 240;
+/** 0.74 Sustained Fire: direct fire shoots infected within SF_RADIUS cells of the spot; an infected within SF_SELF
+ *  cells of the shooter is shot first; artillery scatters each round within its splash x SF_ART_SCATTER_MUL. */
+export let SF_RADIUS = 8, SF_SELF = 4, SF_ART_SCATTER_MUL = 2;
 /** 0.71 water: how long cells stay wet after an engine sprays them / after a drop; damage to a building cell put out before it burned out. */
 export let WET_SPRAY_S = 90, WET_DROP_S = 120, FIRE_SCORCH_DMG = 60;
 /** 0.71 Fire Engine: hose reach, cells soaked a second, burn seconds one soak takes off, how far outside a zone it may go. */
@@ -798,7 +790,7 @@ export let NAPALM_LEN_MAX = 30, NAPALM_W = 5, NAPALM_S = 30;
 /** 0.69 Fire Charge: planted like C4, lit on command: a FIRE_CHARGE_R disc burning FIRE_CHARGE_S. */
 export let FIRE_CHARGE_R = 4, FIRE_CHARGE_S = 45, FIRE_CHARGE_COST = 250_000;
 /** 0.69: strike kinds that aren't abilities, by their display name (stats page, end report). */
-export const STRIKE_NAMES: Record<string, string> = { firecharge: "Fire Charge" };
+export const STRIKE_NAMES: Record<string, string> = { firecharge: "Fire Charge", barrage: "Artillery Barrage" }; // 0.74: barrage retired (old records)
 export let SUPPLY_DROP_RADIUS = 35; // cells (70 m)
 export let SUPPLY_DROP_WALL_HP = 2500;
 export let SUPPLY_CRATE_S = 45;
@@ -808,7 +800,7 @@ export let C4_COST = 250_000;
 
 /** APCs hold a post outside the zone; out of ammo they drive into the zone, reload, and drive back. */
 export let APC_RELOAD_S = 6;
-/** 0.65: tanks, APCs, police and militia head home for ammo below this share of a magazine (spares count). */
+/** 0.65: tanks and APCs head home for ammo below this share of a magazine (spares count). */
 export let AMMO_RTB = 0.3;
 
 /** Fuel depots: a few per map, set off during the battle for one huge blast (civilians too). */
@@ -818,7 +810,7 @@ export let DEPOTS = 5, DEPOT_RADIUS = 11;
 // 0.38: no-fire band. Artillery, mortars and called-in strikes that crater can't land this close to the safe zone,
 // a building holding a rooftop unit or support, or a building touching the zone (protects rooftop positions and the
 // zone's own buildings). The nuke and the MOAB are the outside controller's call: allowed anywhere, with a warning.
-export let NOFIRE_M = 20; // m: artillery units, mortars, barrage, firebomb, cluster, AC-130 105 mm
+export let NOFIRE_M = 20; // m: artillery units, mortars, firebomb, cluster, AC-130 105 mm
 export let NOFIRE_BIG_M = 30; // m: airstrike bomb runs and Tomahawks (bigger blasts)
 export let NOFIRE_SCAN_M = 32; // m: how far out the band's distance field is worked out (>= the largest band)
 /** 0.38: armed guards on the wall walk. Not units: part of every standing wall and gate. Posts sit about every
@@ -879,7 +871,7 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     vehicle: "helo_ch47",
     structDmg: "Medium (craters roads, chips building floors)",
     desc: "81mm high-angle mortar crew that lobs HE shells into dense crowds beyond 16 m. Repeated shelling craters streets and collapses weakened buildings.",
-    specials: ["4.4 m blast radius (up to 12 infected per shell)", "Cratered streets and rubble slow infected by 30%", "Never fires into your own Safe Zone"],
+    specials: ["4.4 m blast radius (up to 12 infected per shell)", "Cratered streets and rubble slow infected by 30%", "Never fires into your own Safe Zone", "Sustained Fire: select it, press the fire key and click a spot to shell it until its rounds run out"],
   },
   howitzer: {
     role: "155mm Heavy Field Artillery",
@@ -887,7 +879,7 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     vehicle: "helo_ch47",
     structDmg: "Heavy (demolishes buildings into rubble, deep craters)",
     desc: "Long-range 155mm artillery battery spanning 260 m. Obliterates distant horde columns, shears floors off buildings, and turns city blocks into rubble.",
-    specials: ["8.0 m blast radius (up to 30 infected per shell)", "Demolishes outside buildings into walkable rubble", "Minimum range 40 m; safe-zone fire-control lock"],
+    specials: ["8.0 m blast radius (up to 30 infected per shell)", "Demolishes outside buildings into walkable rubble", "Minimum range 40 m; safe-zone fire-control lock", "Sustained Fire: select it, press the fire key and click a spot to shell it until its rounds run out"],
   },
   fireengine: {
     role: "Fire Engine Company",
@@ -903,7 +895,7 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     vehicle: "c130_apc",
     structDmg: "None (7.62 mm coax machine gun + 25 mm Bushmaster autocannon)",
     desc: "Armored vehicle with a coax machine gun and a 25 mm autocannon that fires small high-explosive bursts into packs. Patrols roads, hunts infected chasing civilians, retreats when swarmed, and drives back into the Safe Zone to reload and repair.",
-    specials: ["Air-dropped via C-130J heavy cargo chutes mid-battle", "Dismounts a Mechanized Rifle Team upon first contact", "900 HP armor; reloads in 6 s (3 s with Supply Depot)"],
+    specials: ["Air-dropped via C-130J heavy cargo chutes mid-battle", "Carries a Troops team: it gets out near infected and back in when the APC moves; click either to direct both", "900 HP armor; reloads in 6 s (3 s with Supply Depot)"],
   },
   gunboat: {
     role: "Riverine Patrol Craft",
@@ -953,22 +945,6 @@ export const UNIT_INFO: Record<UnitKind, UnitInfoSpec> = {
     desc: "Five elite airborne soldiers dropped by parachute anywhere on the map in 3 s: better shots and tougher than Troops, with a grenadier whose M320 bursts packs of infected. They fight autonomously until out of ammo, then evacuate to the Safe Zone. Infected that reach them bite, and a bitten soldier turns.",
     specials: ["Deployed via the Paratroopers ability", "Grenadier: M320, area damage, limited rounds", "Can be resupplied in the field by Supply Drops or Supply Depots"],
   },
-  police: {
-    role: "Precinct Tactical Response Unit",
-    transport: "Dispatched from Precinct",
-    vehicle: "ground",
-    structDmg: "None",
-    desc: "Autonomous mobile squad dispatched from a Precinct support building. Prioritizes infected chasing civilians and returns to the zone to reload.",
-    specials: ["Up to 2 squads active per Precinct", "Respawns automatically every 35 s if lost"],
-  },
-  militia: {
-    role: "Armory Defense Detail",
-    transport: "Dispatched from Armory / APC",
-    vehicle: "ground",
-    structDmg: "None",
-    desc: "Local defense squad dispatched by an Armory or dismounted from an APC. Defaults to targeting infected clawing at your walls and gates.",
-    specials: ["Up to 2 squads per Armory + 1 dismount per APC", "Reinforces nearby indoor barricades"],
-  },
 };
 
 export interface SupportInfoSpec {
@@ -1013,18 +989,6 @@ export const SUPPORT_INFO: Record<SupportKind, SupportInfoSpec> = {
     transport: "CH-47 Chinook modular lift",
     effect: "+30% firing rate · +25% mobile patrol leash within 100 m",
     specials: ["Directly boosts DPS of all Troops, vehicles and artillery in range"],
-  },
-  police: {
-    role: "Tactical Precinct",
-    transport: "CH-47 Chinook modular lift",
-    effect: "Spawns up to 2 autonomous Police Squads (35 s replacement)",
-    specials: ["Squads roam roads to rescue fleeing civilians and return to reload"],
-  },
-  militia: {
-    role: "Civil Defense Armory",
-    transport: "CH-47 Chinook modular lift",
-    effect: "Spawns up to 2 Militia Squads · -50% indoor bite chance within 90 m",
-    specials: ["Militia prioritize wall-biting infected; protects Safe Zone interior"],
   },
 };
 
@@ -1237,8 +1201,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   GREN_EVERY_S: [() => GREN_EVERY_S, v => { GREN_EVERY_S = v; }],
   GREN_AMMO: [() => GREN_AMMO, v => { GREN_AMMO = v; }],
   GREN_MIN_PACK: [() => GREN_MIN_PACK, v => { GREN_MIN_PACK = v; }],
-  SQUAD_POLICE: [() => SQUAD_POLICE, v => { SQUAD_POLICE = v; }],
-  SQUAD_MILITIA: [() => SQUAD_MILITIA, v => { SQUAD_MILITIA = v; }],
   BUILDING_MAX_CELLS: [() => BUILDING_MAX_CELLS, v => { BUILDING_MAX_CELLS = v; }],
   FORT_SPACING: [() => FORT_SPACING, v => { FORT_SPACING = v; }],
   SQUAD_SPREAD: [() => SQUAD_SPREAD, v => { SQUAD_SPREAD = v; }],
@@ -1268,7 +1230,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   GATE_HP: [() => GATE_HP, v => { GATE_HP = v; }],
   GATE_CLOSE_S: [() => GATE_CLOSE_S, v => { GATE_CLOSE_S = v; }],
   GATE_OPEN_S: [() => GATE_OPEN_S, v => { GATE_OPEN_S = v; }],
-  MILITIA_MAX: [() => MILITIA_MAX, v => { MILITIA_MAX = v; }],
   BUDGET_DISCOUNT: [() => BUDGET_DISCOUNT, v => { BUDGET_DISCOUNT = v; }],
   REPAIR_WALL_HPS: [() => REPAIR_WALL_HPS, v => { REPAIR_WALL_HPS = v; }],
   REPAIR_UNIT_HPS: [() => REPAIR_UNIT_HPS, v => { REPAIR_UNIT_HPS = v; }],
@@ -1322,11 +1283,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   SUPPLY_WAIT_GATE_D: [() => SUPPLY_WAIT_GATE_D, v => { SUPPLY_WAIT_GATE_D = v; }],
   COMMAND_RATE_MUL: [() => COMMAND_RATE_MUL, v => { COMMAND_RATE_MUL = v; }],
   COMMAND_LEASH_MUL: [() => COMMAND_LEASH_MUL, v => { COMMAND_LEASH_MUL = v; }],
-  POLICE_MAX_SQUADS: [() => POLICE_MAX_SQUADS, v => { POLICE_MAX_SQUADS = v; }],
-  POLICE_SPAWN_S: [() => POLICE_SPAWN_S, v => { POLICE_SPAWN_S = v; }],
-  MILITIA_MAX_SQUADS: [() => MILITIA_MAX_SQUADS, v => { MILITIA_MAX_SQUADS = v; }],
-  MILITIA_SPAWN_S: [() => MILITIA_SPAWN_S, v => { MILITIA_SPAWN_S = v; }],
-  MILITIA_BITE_MUL: [() => MILITIA_BITE_MUL, v => { MILITIA_BITE_MUL = v; }],
   SWIMMER_HP_MUL: [() => SWIMMER_HP_MUL, v => { SWIMMER_HP_MUL = v; }],
   SWIMMER_SPEED_LAND: [() => SWIMMER_SPEED_LAND, v => { SWIMMER_SPEED_LAND = v; }],
   SWIMMER_SPEED_WATER: [() => SWIMMER_SPEED_WATER, v => { SWIMMER_SPEED_WATER = v; }],
@@ -1334,11 +1290,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   SWIMMER_BASE_FRAC: [() => SWIMMER_BASE_FRAC, v => { SWIMMER_BASE_FRAC = v; }],
   SWIMMER_WAVE_GROWTH: [() => SWIMMER_WAVE_GROWTH, v => { SWIMMER_WAVE_GROWTH = v; }],
   SWIMMER_MAX_FRAC: [() => SWIMMER_MAX_FRAC, v => { SWIMMER_MAX_FRAC = v; }],
-  BARRAGE_RADIUS: [() => BARRAGE_RADIUS, v => { BARRAGE_RADIUS = v; }],
-  BARRAGE_SHELLS: [() => BARRAGE_SHELLS, v => { BARRAGE_SHELLS = v; }],
-  BARRAGE_S: [() => BARRAGE_S, v => { BARRAGE_S = v; }],
-  BARRAGE_SPLASH: [() => BARRAGE_SPLASH, v => { BARRAGE_SPLASH = v; }],
-  BARRAGE_DMG: [() => BARRAGE_DMG, v => { BARRAGE_DMG = v; }],
   MOAB_RADIUS: [() => MOAB_RADIUS, v => { MOAB_RADIUS = v; }],
   MOAB_WALL_DMG: [() => MOAB_WALL_DMG, v => { MOAB_WALL_DMG = v; }],
   NUKE_RADIUS: [() => NUKE_RADIUS, v => { NUKE_RADIUS = v; }],
@@ -1408,6 +1359,12 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   FIRE_CIV_REBUILD_S: [() => FIRE_CIV_REBUILD_S, v => { FIRE_CIV_REBUILD_S = v; }],
   FIELD_SWAP_TICKS: [() => FIELD_SWAP_TICKS, v => { FIELD_SWAP_TICKS = v; }],
   CIV_BUILD_PARTS: [() => CIV_BUILD_PARTS, v => { CIV_BUILD_PARTS = v; }],
+  APC_REMOUNT_S: [() => APC_REMOUNT_S, v => { APC_REMOUNT_S = v; }],
+  APC_TEAM_LEASH: [() => APC_TEAM_LEASH, v => { APC_TEAM_LEASH = v; }],
+  APC_TEAM_AMMO: [() => APC_TEAM_AMMO, v => { APC_TEAM_AMMO = v; }],
+  SF_RADIUS: [() => SF_RADIUS, v => { SF_RADIUS = v; }],
+  SF_SELF: [() => SF_SELF, v => { SF_SELF = v; }],
+  SF_ART_SCATTER_MUL: [() => SF_ART_SCATTER_MUL, v => { SF_ART_SCATTER_MUL = v; }],
   WET_SPRAY_S: [() => WET_SPRAY_S, v => { WET_SPRAY_S = v; }],
   WET_DROP_S: [() => WET_DROP_S, v => { WET_DROP_S = v; }],
   FIRE_SCORCH_DMG: [() => FIRE_SCORCH_DMG, v => { FIRE_SCORCH_DMG = v; }],

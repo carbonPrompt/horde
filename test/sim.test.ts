@@ -260,7 +260,7 @@ test("howitzer, fuel depots, target priority", () => {
   console.log({ howitzerKills: how.kills, garrisonWallKills: s.units.find(u => u.kind === "garrison")!.kills, depotKills: s.kills - k0 });
 }, 120000);
 
-test("support buildings: budget discount, radio range, command rate, supply ammo, repair yard, police and militia squads", () => {
+test("support buildings: budget discount, radio range, command rate, supply ammo, repair yard", () => {
   const s = new Sim(7, { budget: 70_000_000 });
   const bld: [number, number][] = [];
   expect(s.canPlaceSupport("budget", 200, 75)).not.toBeNull(); // needs a safe zone first
@@ -288,11 +288,9 @@ test("support buildings: budget discount, radio range, command rate, supply ammo
   expect(s.units[0].range).toBeCloseTo(baseRange * 1.4, 2);
   expect(s.units[0].rateMul).toBeCloseTo(1.3, 2);
 
-  // 3. Supply depot, Repair yard, Precinct (police) and Armory (militia)
+  // 3. Supply depot and Repair yard (0.74: the Precinct and Armory are retired)
   expect(s.placeSupport("supply", bld[4][0], bld[4][1])).toBeNull();
   expect(s.placeSupport("repair", bld[5][0], bld[5][1])).toBeNull();
-  expect(s.placeSupport("police", bld[6][0], bld[6][1])).toBeNull();
-  expect(s.placeSupport("militia", bld[7][0], bld[7][1])).toBeNull();
 
   // Troops on a road inside the zone (finite ammo, supplied by Supply depot; 0.72: the Turret is retired)
   let roadIn: [number, number] | null = null;
@@ -317,11 +315,6 @@ test("support buildings: budget discount, radio range, command rate, supply ammo
   expect(s.wallHp[gateIdx]).toBeGreaterThan(1000); // repaired by Repair yard (and engineers)
   for (let i = 0; i < 20 * 120 && turret.ammo <= 200; i++) s.step();
   expect(turret.ammo).toBeGreaterThan(200); // 0.60: an engineer brings a crate from the Depot (the zone's store)
-  expect(s.units.some(u => u.kind === "police")).toBe(true); // Precinct spawned Police Squad
-  expect(s.units.some(u => u.kind === "militia")).toBe(true); // Armory spawned Militia
-  // 0.52: they are people: a squad of soldier dots each (police 3, militia 4)
-  for (const u of s.units.filter(u => u.kind === "police")) expect(u.soldiers?.filter(so => so.alive).length).toBe(C.SQUAD_POLICE);
-  for (const u of s.units.filter(u => u.kind === "militia")) expect(u.soldiers?.length).toBe(C.SQUAD_MILITIA);
 }, 60000);
 
 test("real OpenStreetMap cities decode cleanly at 560x420 with buildings, highways, mass transit rail/stations, parks, water and bridges", () => {
@@ -501,8 +494,8 @@ test("terrain & building destruction, air/helo/APC deployment vehicles, supply d
   s.spawnInfected(apc.x + 2, apc.y, 2000, false);
   s.step();
   expect(apc.dismounted).toBe(true);
-  expect(s.units.some(u => u.kind === "militia" && u.parentUnit === apc)).toBe(true);
-  expect(s.units.find(u => u.kind === "militia" && u.parentUnit === apc)!.soldiers?.length).toBe(C.SQUAD_MILITIA); // 0.52: dismounts are dots
+  expect(s.units.some(u => u.kind === "garrison" && u.apcTeam && u.parentUnit === apc)).toBe(true); // 0.74: the team is Troops
+  expect(s.units.find(u => u.kind === "garrison" && u.parentUnit === apc)!.soldiers?.length).toBe(C.SQUAD_GARRISON); // 0.52: dismounts are dots
 
   // 3. Call a Supply Drop near the APC and a damaged gate: refills ammo, heals APC, repairs gate, and leaves supply crates
   apc.ammo = 20;
@@ -646,10 +639,10 @@ test("mobile units kite: infected close in, the squad backs away instead of stan
   s.startBattle();
   while (!s.outbreak) s.step();
   s.devClearInfected(); s.dev.waves = false;
-  // a police squad on an open road, an infected right next to it
+  // a paratrooper squad on an open road, an infected right next to it (0.74: police retired)
   let spot: number[] | null = null;
   for (let i = 0; i < s.map.tile.length && !spot; i++) { const x = i % s.w, y = (i / s.w) | 0; if (!s.inZone[i] && s.map.tile[i] === 0 && s.openness(x, y) >= 40 && x > 20 && y > 20) spot = [x, y]; }
-  s.units.push({ kind: "police", x: spot![0], y: spot![1], range: C.UNITS.police.range, ammo: 0, cooldown: 99, kills: 0, shotX: 0, shotY: 0, shotT: -1, post: [spot![0], spot![1]], hp: 1e9, ai: "hunt", thinkT: 99 });
+  s.units.push({ kind: "para", x: spot![0], y: spot![1], range: C.UNITS.para.range, ammo: 0, cooldown: 99, kills: 0, shotX: 0, shotY: 0, shotT: -1, post: [spot![0], spot![1]], hp: 1e9, ai: "hunt", thinkT: 99 });
   const u = s.units[s.units.length - 1];
   s.spawnInfected(spot![0] + 2.5, spot![1] + 0.5, 1e9);
   const x0 = u.x, y0 = u.y;
@@ -678,7 +671,7 @@ test("strike orders send a mobile unit to clear and hold a spot", () => {
   expect(Math.hypot(u.x - dest![0], u.y - dest![1])).toBeLessThan(d0 - 10);
 }, 60000);
 
-test("barrage, MOAB and nuke: escalating damage; nuke leaves fallout and costs XP", () => {
+test("MOAB and nuke: escalating damage (0.74: barrage retired); nuke leaves fallout and costs XP", () => {
   const s = new Sim(42, { budget: 200_000_000 });
   s.setZone(zoneAroundCenter(s));
   s.startBattle();
@@ -686,12 +679,7 @@ test("barrage, MOAB and nuke: escalating damage; nuke leaves fallout and costs X
   s.dev.waves = false;
   const cx = 60, cy = 60;
   for (let j = 0; j < 300; j++) s.spawnInfected(cx + (j % 20) - 10, cy + Math.floor(j / 20) - 7, 400);
-  for (const k of ["barrage", "moab", "nuke"] as C.AbilityKind[]) expect(s.buyAbility(k)).toBeNull();
-  const k0 = s.kills;
-  expect(s.useAbility("barrage", cx, cy)).toBeNull();
-  for (let i = 0; i < 20 * (C.ABILITIES.barrage.delay + C.BARRAGE_S + 1); i++) s.step();
-  const kBarrage = s.kills - k0;
-  expect(kBarrage).toBeGreaterThan(20);
+  for (const k of ["moab", "nuke"] as C.AbilityKind[]) expect(s.buyAbility(k)).toBeNull();
   for (let j = 0; j < 300; j++) s.spawnInfected(cx + (j % 20) - 10, cy + Math.floor(j / 20) - 7, 1e5);
   const k1 = s.kills;
   expect(s.useAbility("moab", cx, cy)).toBeNull();
@@ -807,7 +795,7 @@ test("progression: unlock thresholds, city trials, ranks, grandfathered XP, achi
   for (const c of [...C.CITIES, ...C.REAL_CITIES]) if (c.trial) expect(c.trial in P.UNLOCK_XP).toBe(true);
   expect(P.rankFor(0).name).toBe("Private");
   expect(P.rankFor(1300).name).toBe("Sergeant");
-  expect(P.newlyUnlocked(300, 1300)).toEqual(expect.arrayContaining(["howitzer", "command", "barrage"]));
+  expect(P.newlyUnlocked(300, 1300)).toEqual(expect.arrayContaining(["howitzer", "command"]));
   expect(P.grandfatherXp({ a: { pct: 68.9, medal: "Gold" }, b: { pct: 20, medal: null } })).toBe(689 + 200 + 200);
 });
 
@@ -1089,16 +1077,6 @@ function zoneBuildings(s: Sim) {
   for (let i = 0; i < s.inZone.length; i++) if (s.inZone[i] === 1 && s.map.tile[i] === BUILDING) spots.push([i % s.w, (i / s.w) | 0]);
   return spots;
 }
-
-test("Armory cap: only MILITIA_MAX armories", () => {
-  const s = new Sim(42, { budget: 400_000_000 });
-  s.setZone(zoneAroundCenter(s, 34));
-  let n = 0, err: string | null = null;
-  for (const [x, y] of zoneBuildings(s)) { const e = s.placeSupport("militia", x, y); if (!e) n++; else if (n === C.MILITIA_MAX && !e.startsWith("Too close") && !e.startsWith("Would overlap")) { err = e; break; } }
-  expect(C.MILITIA_MAX).toBe(4);
-  expect(n).toBe(C.MILITIA_MAX);
-  expect(err).toContain(String(C.MILITIA_MAX));
-});
 
 test("Airstrike: 12 per battle", () => {
   const s = new Sim(42, { budget: 400_000_000 });
@@ -1731,13 +1709,13 @@ test("0.38: precise strikes are refused near the zone; the nuke and MOAB are all
   s.dev.waves = false;
   s.startBattle();
   const cx = s.w / 2, cy = s.h / 4;
-  for (const k of ["airstrike", "firebomb", "cluster", "barrage", "tomahawk", "moab", "nuke"] as const) s.charges[k] = 1;
+  for (const k of ["airstrike", "firebomb", "cluster", "tomahawk", "moab", "nuke"] as const) s.charges[k] = 1;
   expect(s.useAbility("airstrike", cx, cy, cx + 6, cy)).toContain("Too close");
   expect(s.useAbility("firebomb", cx + 30 + 4, cy, cx + 30 + 12, cy)).toContain("Too close"); // just outside the wall
   expect(s.useAbility("tomahawk", cx + 30 + 12, cy)).toContain("Too close"); // 24 m out: inside the 30 m big-bomb band
   expect(s.charges.airstrike + s.charges.firebomb + s.charges.tomahawk).toBe(3); // refused strikes cost nothing
   // far away is fine
-  expect(s.useAbility("barrage", 40, s.h - 40)).toBeNull();
+  expect(s.useAbility("cluster", 40, s.h - 40)).toBeNull(); // (0.74: was the barrage)
   // the outside controller's weapons go anywhere
   expect(s.zoneHitShare("moab", cx, cy)).toBeGreaterThan(0.1);
   expect(s.useAbility("moab", cx, cy)).toBeNull();

@@ -81,7 +81,7 @@ test("escort needs a living person; canOrder", () => {
   expect(s.canOrder(apc)).toBe(true);
   for (let i = 0; i < s.w * s.h; i++) { const x = i % s.w, y = (i / s.w) | 0; if (s.inZone[i] === 1 && s.canPlace("mortar", x, y) === null) { s.place("mortar", x, y); break; } }
   expect(s.canOrder(s.units.find(u => u.kind === "mortar")!)).toBe(false);
-  const child = { ...apc, kind: "militia", parentUnit: apc } as Unit;
+  const child = { ...apc, kind: "garrison", apcTeam: true, parentUnit: apc } as Unit; // 0.74: an APC team is ordered only through its APC
   expect(s.canOrder(child)).toBe(false);
   apc.extractT = 3;
   expect(s.canOrder(apc)).toBe(false);

@@ -44,8 +44,7 @@ export function statRows(key: string): [string, string][] {
       ["Fire rate", `${s.rate} per s`],
       ["Ammo", s.ammo === Infinity ? "Unlimited" : s.ammo.toLocaleString("en-US") + " a magazine (engineers refill it from the zone's stock)"],
       ["Setup time", `${s.deploy} s`]];
-    const squad = k === "garrison" ? `${C.SQUAD_GARRISON} soldiers, forts at least ${C.FORT_SPACING * C.CELL_M} m apart` : k === "para" ? `${C.SQUAD_PARA} soldiers`
-      : k === "police" ? `${C.SQUAD_POLICE} officers` : k === "militia" ? `${C.SQUAD_MILITIA} fighters` : ""; // 0.49 (0.52: police, militia)
+    const squad = k === "garrison" ? `${C.SQUAD_GARRISON} soldiers, forts at least ${C.FORT_SPACING * C.CELL_M} m apart` : k === "para" ? `${C.SQUAD_PARA} soldiers` : ""; // 0.49
     if (squad) rows.splice(1, 0, ["Squad", squad]);
     if (s.mobile) rows.push(["Armor", s.mobile.hp === Infinity ? "Can't be hit" : `${s.mobile.hp} HP`], ["Speed", `${+(s.mobile.speed * C.CELL_M).toFixed(1)} m/s`]);
     else if (s.hp) rows.push(["Armor", `${s.hp} HP`]);

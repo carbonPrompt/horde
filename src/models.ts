@@ -95,15 +95,11 @@ const MODELS: Partial<Record<UnitKind, Model>> = {
 const SQUADS: Partial<Record<UnitKind, [number, number][]>> = {
   garrison: [[0.6, -0.5], [0.55, 0.6], [-0.6, -0.6], [-0.5, 0.55]],
   para: [[0.7, -0.45], [0.5, 0.7], [-0.6, -0.6], [-0.65, 0.5]],
-  police: [[0.6, -0.45], [0.5, 0.6], [-0.6, 0.05]],
-  militia: [[0.7, -0.3], [0.3, 0.75], [-0.65, -0.65], [-0.45, 0.45]],
 };
 // u uniform, v vest, h helmet, s skin, g rifle, A unit color (armband)
 const KIT: Record<string, Record<string, string>> = {
   garrison: { u: "#6b7536", v: "#424a24", h: "#505b2b", s: "#c8a27a" },
   para: { u: "#8f8259", v: "#5b5236", h: "#4a5530", s: "#c8a27a" },
-  police: { u: "#26385f", v: "#121b30", h: "#1b2a4a", s: "#c8a27a" },
-  militia: { u: "#4f6170", v: "#7a5a3a", h: "#6d4c2f", s: "#c8a27a" },
 };
 const SOLDIER: Part = { grid: ["..uu", ".uAvu", "uvhhvu", "uvhhvgggg", ".uvvsu", "..uu"], pivot: [3, 3] };
 const SOLDIER_BLOCK = 0.12; // cells per block for people (a soldier is ~0.8 cells across: oversized to read)
@@ -320,28 +316,6 @@ export function drawSupport(ctx: CanvasRenderingContext2D, kind: string, px: num
       R(3, 3, 3, 3, "#6b7280"); R(3, 3, 3, 0.5, "#9ca3af"); // equipment shed
       R(-0.5, -0.5, 1, 1, blink(900) ? "#ff3b3b" : "#5a1010");
       const k = (now / 1600) % 1; ctx.strokeStyle = color; ctx.globalAlpha *= 1 - k; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.arc(0, 0, 1.5 + k * 9, 0, 7); ctx.stroke(); // signal
-      break;
-    }
-    case "police": {
-      R(-7, -7, 14, 14, "#3b4a66"); R(-7, -7, 14, 0.6, "#50608a");
-      pix(R, STAR, -2.5, -5.5, "#ffd54f");
-      R(-7, 0.5, 14, 6.5, "#2a2d33"); for (let i = -6; i < 7; i += 3) R(i, 0.5, 0.25, 2, "#cfd8dc");
-      const car = (x: number, y: number, ph: number) => {
-        R(x, y, 4, 2.2, "#eceff1"); R(x + 1, y, 2, 2.2, "#263238"); R(x + 2.8, y + 0.3, 0.6, 1.6, "#8ecae6");
-        const on = blink(400, ph); R(x + 1.6, y + 0.2, 0.7, 0.8, on ? "#ff1744" : "#5a1010"); R(x + 1.6, y + 1.1, 0.7, 0.8, on ? "#0d1b4a" : "#2979ff");
-      };
-      car(-5.5, 1.3, 0); car(0.8, 3.8, 200);
-      R(5, -6.4, 1, 1, color);
-      break;
-    }
-    case "militia": {
-      R(-7, -7, 14, 14, "#5a4a32"); sandbags(R, -7, -7, 14, 5);
-      tent(R, -6, -5.5, 5, 3.5, "#7a5a3a", "#4e3a24", "#9a7650"); tent(R, 0.5, -5.5, 5.5, 3.5, "#6d6a45", "#45432b", "#8b875a");
-      R(-1.1, 2.7, 2.2, 0.6, "#4a3020"); R(-0.3, 1.9, 0.6, 2.2, "#4a3020"); // campfire logs
-      const fl = Math.sin(now / 80) * 0.3 + Math.sin(now / 47) * 0.2;
-      R(-0.6, 1.9 - fl, 1.2, 1.2, "#ff9100"); R(-0.3, 2.2 - fl * 0.5, 0.6, 0.6, "#ffd54f");
-      R(2, 2, 4.2, 2.6, "#8a8a7a"); R(2, 2, 1.8, 2.6, "#6e6e60"); R(5.4, 2.3, 0.6, 2, "#8ecae6"); // pickup truck
-      R(-6, 2.5, 0.3, 3, "#ddd"); R(-5.7, 2.5, 1.6, 1, color); // flag
       break;
     }
     default: R(-7, -7, 14, 14, color);

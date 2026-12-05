@@ -1,9 +1,9 @@
 // 0.45: StarCraft-style unit orders. Plain data on each Unit (saved with plans and snapshots); Sim.think runs them.
-export type OrderKind = "move" | "amove" | "patrol" | "escort" | "fortify" | "wet"; // 0.71: wet (Fire Engine: soak an area)
+export type OrderKind = "move" | "amove" | "patrol" | "escort" | "fortify" | "wet" | "fire"; // 0.71: wet (Fire Engine: soak an area); 0.74: fire (Sustained Fire on x, y)
 /** x, y: where it goes. Patrol: px, py is the other end. Escort: who is the person whose group it guards.
  *  0.50 Fortify: x, y is the street cell beside the building it walks to; px, py the roof cell it climbs onto. */
 export interface Order { k: OrderKind; x: number; y: number; px?: number; py?: number; who?: number }
-export const ORDER_KINDS: OrderKind[] = ["move", "amove", "patrol", "escort", "fortify"];
+export const ORDER_KINDS: OrderKind[] = ["move", "amove", "patrol", "escort", "fortify", "fire"];
 export const ARRIVE_R = 1.5; // cells: close enough to count as there
 export const ESCORT_R = 4; // cells: an escort stays this close to its group
 
@@ -11,7 +11,7 @@ export const ESCORT_R = 4; // cells: an escort stays this close to its group
  *  an escort is never "reached" (Sim ends it when its group is safe or gone). */
 export function nextOrder(orders: Order[], atX: number, atY: number): Order[] {
   const o = orders[0];
-  if (!o || o.k === "escort" || !arrived(o, atX, atY)) return orders;
+  if (!o || o.k === "escort" || o.k === "fire" || !arrived(o, atX, atY)) return orders; // 0.74: fire runs until ended (Sim)
   if (o.k !== "patrol") return orders.slice(1);
   const rest = orders.slice(1), chain = rest.filter(p => p.k === "patrol");
   if (!chain.length) return [{ k: "patrol", x: o.px!, y: o.py!, px: o.x, py: o.y }, ...rest]; // turn around

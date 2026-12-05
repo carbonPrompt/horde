@@ -20,7 +20,7 @@ export function troubleOf(u: RosterSquad, now: number): Trouble | null {
 }
 
 export interface RosterGroup<U> { kind: C.UnitKind; total: number; states: [string, number][]; squads: U[] }
-const ORDER: C.UnitKind[] = [...C.BUILDABLE, "para", "police", "militia"];
+const ORDER: C.UnitKind[] = [...C.BUILDABLE, "para"];
 const RANK: Record<Trouble, number> = { ammo: 0, losses: 1, attack: 2 };
 
 /** Living squads grouped by kind (build-menu order, then the others), each group's states by count (most first);

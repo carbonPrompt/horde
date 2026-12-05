@@ -9,13 +9,13 @@ const SFX: Record<string, string> = (globalThis as any).HORDE_SFX ?? {};
 
 /** Which samples each unit fires (variations are picked at random). */
 const SHOT: Partial<Record<UnitKind, string[]>> = {
-  garrison: ["rifle-1", "rifle-2"], militia: ["rifle-1", "rifle-2"], para: ["rifle-2", "rifle-1"],
+  garrison: ["rifle-1", "rifle-2"], para: ["rifle-2", "rifle-1"],
   gunboat: ["hmg-1"], apc: ["mg-1"], tank: ["mg-1"],
   mortar: ["mortar-1"], howitzer: ["howitzer-1"], battleship: ["naval-1"],
-  apache: ["chaingun-1"], reaper: ["missile-1"], police: ["pistol-1"],
+  apache: ["chaingun-1"], reaper: ["missile-1"],
 };
 /** Fewest milliseconds between two shots of one kind: many guns at once sound like one busy one. */
-const GAP: Partial<Record<UnitKind, number>> = { garrison: 140, militia: 160, para: 160, police: 180, gunboat: 240, apc: 220, tank: 220, apache: 260 };
+const GAP: Partial<Record<UnitKind, number>> = { garrison: 140, para: 160, gunboat: 240, apc: 220, tank: 220, apache: 260 };
 /** Looping beds and what drives them. */
 const LOOPS = ["horde-far-1", "horde-close-1", "crowd-panic-1", "crowd-far-1", "fire-1", "siren-1"] as const;
 type Loop = typeof LOOPS[number];

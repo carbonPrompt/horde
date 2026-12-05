@@ -73,6 +73,10 @@ const DRAW: Record<string, Draw> = {
     line(g, "#60a5fa", 5, () => { g.moveTo(8, 38); g.quadraticCurveTo(20, 4, 38, 18); });
     for (const [x, y] of [[36, 26], [40, 33], [33, 35], [38, 41]]) fill(g, "#93c5fd", () => g.arc(x, y, 3, 0, Math.PI * 2));
   },
+  fire: g => { // 0.74: crosshairs over a spot, rounds falling on it
+    line(g, "#fb923c", 4, () => { g.arc(24, 24, 13, 0, Math.PI * 2); g.moveTo(24, 4); g.lineTo(24, 16); g.moveTo(24, 32); g.lineTo(24, 44); g.moveTo(4, 24); g.lineTo(16, 24); g.moveTo(32, 24); g.lineTo(44, 24); });
+    fill(g, "#fdba74", () => g.arc(24, 24, 4, 0, Math.PI * 2));
+  },
   inventory: g => { // 0.60: an ammo crate with its straps
     fill(g, "#8d6e63", () => g.rect(8, 14, 32, 24));
     line(g, "#d7ccc8", 3, () => { g.moveTo(8, 20); g.lineTo(40, 20); g.moveTo(24, 14); g.lineTo(24, 38); });

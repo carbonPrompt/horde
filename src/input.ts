@@ -2,7 +2,7 @@
 import type { Entity } from "./sim";
 import { GROUP_COUNT, actionFor, keyFor, keyOf } from "./keymap";
 
-export type ArmCmd = "amove" | "patrol" | "escort" | "fortify" | "wet"; // 0.71: wet (Fire Engine) // 0.51: fortify is armed from the command card
+export type ArmCmd = "amove" | "patrol" | "escort" | "fortify" | "wet" | "fire"; // 0.74: fire (Sustained Fire) // 0.71: wet (Fire Engine) // 0.51: fortify is armed from the command card
 export type Intent =
   | { k: "move" | "amove" | "patrol" | "escort" | "stop" | "standby"; queue: boolean }
   | { k: "arm"; cmd: ArmCmd }
@@ -20,6 +20,7 @@ export function keyIntent(key: string, mods: { shift: boolean; ctrl: boolean; al
     case "order.escort": return { k: "arm", cmd: "escort" };
     case "order.fortify": return { k: "arm", cmd: "fortify" };
     case "order.wet": return { k: "arm", cmd: "wet" };
+    case "order.fire": return { k: "arm", cmd: "fire" }; // 0.74
     case "order.stop": return { k: "stop", queue: false };
     case "order.standby": return { k: "standby", queue: false };
   }

@@ -32,6 +32,9 @@ export const RECIPES: Recipe[] = [
   // 0.71: the same burning block; a MAFFS line laid across it: the strip under it wet, its buildings knocked down but some still burning
   { ...FH, id: "maffs-line", kind: "shot", camera: { x: 162, y: 151, scale: 5 }, crop: MAP,
     setup: [...BASE, "ability maffs", "tool firecharge", "click 162,146", "click 162,157", "battle", "advance 20", "tool firecharge", "click 162,146", "click 162,157", "advance 70", "tool maffs", "click 148,151", "click 176,151", "advance 10", "cursor off"] },
+  // 0.74: two Howitzers in the zone and a Tank on the street south of it (x 200) on Sustained Fire on the street the horde comes up
+  { ...FH, rev: 5, id: "sustained-fire", kind: "shot", camera: { x: 160, y: 150, scale: 4 }, crop: MAP,
+    setup: [...BASE, "place howitzer 175,120", "place howitzer 205,120", "place tank 200,146", "battle", "advance 140", "select 175,120", "key g", "click 200,160", "select 205,120", "key g", "click 200,160", "select 200,146", "key g", "click 200,160", "advance 25", "cursor off"] },
   // 0.70: the minimap with the wind arrow and strength in its corner
   { ...FH, id: "wind-minimap", kind: "shot", camera: { x: 191, y: 106, scale: 3 }, crop: [0, 338, 150, 178], setup: BATTLE(20) },
   // 0.65: Troops bought in battle fly straight to the click: ring, flight path, countdown
@@ -61,7 +64,7 @@ export const RECIPES: Recipe[] = [
     setup: [ZONE, "place garrison 191,119", "battle", "advance 3", "select 191,119", "click 192,126 right"], action: ["advance 12.5"] },
   { ...FH, rev: 7, id: "controls-hud", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 340, 1366, 406], setup: [...BATTLE(3), "select 172,78", "cursor off"] }, // 0.51 (0.63: the Grid card)
   { ...FH, rev: 1, id: "grid-card-idle", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "cursor off"] }, // 0.63
-  { ...FH, rev: 1, id: "grid-card-units", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "key z", "cursor off"] }, // 0.63
+  { ...FH, rev: 1, id: "grid-card-units", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "key g", "cursor off"] }, // 0.63
   // ---------- clips ----------
   { ...FH, id: "clip-draw-zone", kind: "clip", camera: { x: 191, y: 106, scale: 4.5 }, crop: MAP, seconds: 5, setup: [],
     action: ["tool zone", "click 165,82", "advance 0.7", "click 217,82", "advance 0.7", "click 217,130", "advance 0.7", "click 165,130", "advance 0.7", "click 165,82"] },
@@ -74,6 +77,10 @@ export const RECIPES: Recipe[] = [
   { ...FH, id: "clip-attack-move", kind: "clip", camera: { x: 160, y: 132, scale: 6 }, crop: MAP, seconds: 6,
     setup: [ZONE, "place apc 157,150", "battle", "advance 40"],
     action: ["select 157,150", "advance 0.3", "key a", "click 157,110", "advance 5"] },
+  // 0.74: a Howitzer already on Sustained Fire; the Tank given the same spot fires into the circle with it
+  { ...FH, rev: 5, id: "clip-sustained-fire", kind: "clip", camera: { x: 160, y: 150, scale: 4 }, crop: MAP, seconds: 8,
+    setup: [...BASE, "place howitzer 175,120", "place tank 200,146", "battle", "advance 135", "select 175,120", "key g", "click 200,160", "advance 2"],
+    action: ["select 200,146", "advance 0.3", "key g", "click 200,160", "advance 7"] },
   { ...FH, id: "clip-airstrike", kind: "clip", camera: { x: 191, y: 150, scale: 3 }, crop: MAP, seconds: 6,
     setup: [...BASE, "ability airstrike", "battle", "advance 40"],
     action: ["tool airstrike", "click 150,150", "advance 0.4", "click 232,150", "advance 5"] },

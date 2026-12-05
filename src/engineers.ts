@@ -101,7 +101,7 @@ const onHand = (u: Unit) => u.ammo + (u.reserve ?? 0);
 const fullLoad = (u: Unit) => C.UNITS[u.kind].ammo * (1 + Sup.basicLoad(Sup.ammoClass(u.kind), u.kind));
 /** A unit waiting at the wall that only needs repairs (its ammo is full or the store is empty). */
 const needsRepairOnly = (u: Unit) => { const mhp = C.UNITS[u.kind].mobile?.hp; return !!u.waitingSupply && mhp !== undefined && mhp !== Infinity && (u.hp ?? mhp) < mhp; };
-const WALKS_TO_WALL = new Set<string>(["apc", "tank", "police", "militia"]);
+const WALKS_TO_WALL = new Set<string>(["apc", "tank"]);
 const zoneClass = (u: Unit): "small" | "vehicle" | null => { const c = Sup.ammoClass(u.kind); return c === "small" || c === "vehicle" ? c : null; };
 
 /** Advance every crew by dt (called every 2nd tick in battle with dt*2). */
@@ -115,7 +115,7 @@ export function stepEngineers(sim: Sim, dt: number, rnd: () => number) {
     sim.units.forEach((u, id) => {
       const cls = zoneClass(u), spec = C.UNITS[u.kind];
       if (!cls || u.deployT || u.extractT !== undefined || u.hp === -1 || spec.ammo === Infinity || sim.zoneOfUnit(u) !== z) return; // review C1: the stock check belongs to empty-handed engineers only (below)
-      if (WALKS_TO_WALL.has(u.kind) && sim.zoneAt(u.x, u.y) !== z && !u.waitingSupply) return; // vehicles and police/militia outside come to the wall first; Troops and Snipers hold where they are and are served there when in reach
+      if (WALKS_TO_WALL.has(u.kind) && sim.zoneAt(u.x, u.y) !== z && !u.waitingSupply) return; // vehicles outside come to the wall first; Troops and Snipers hold where they are and are served there when in reach
       const reach = workCells(sim, u.x, u.y, leash).size > 0;
       const mhp = spec.mobile?.hp, hurt = u.waitingSupply && mhp !== undefined && mhp !== Infinity && u.hp !== undefined ? u.hp / mhp : 1; // a unit waiting at the wall is also repaired
       units.push({ id, x: u.x, y: u.y, frac: Math.min(onHand(u) / fullLoad(u), hurt), outside: sim.zoneAt(u.x, u.y) !== z, reach }); byId.set(id, u);
@@ -158,6 +158,7 @@ export function stepEngineers(sim: Sim, dt: number, rnd: () => number) {
           const spec = C.UNITS[u.kind], need = Math.max(0, fullLoad(u) - onHand(u)), crate = e.carry ? e.carryN ?? 0 : 0; // what it really carries (nothing for a repair-only visit)
           const used = Math.min(need, crate), toMag = Math.min(used, Math.max(0, spec.ammo - u.ammo));
           u.ammo += toMag; u.reserve = (u.reserve ?? 0) + used - toMag; // the magazine first, then the spares
+          if (used > 0 && u.kind === "apc" && u.teamStore && u.teamStore.ammo < C.APC_TEAM_AMMO) u.teamStore.ammo = C.APC_TEAM_AMMO; // 0.74: the APC's team rounds come with it
           if (u.waitingSupply && spec.mobile && spec.mobile.hp !== Infinity) u.hp = spec.mobile.hp; // repaired at the wall
           { const lg = cls === "small" ? zs.log : zs.logV; lg.push([sim.time, used]); if (lg.length > 200) lg.splice(0, lg.length - 200); }
           if (used > 0) sim.stats.c.crates = (sim.stats.c.crates ?? 0) + 1;

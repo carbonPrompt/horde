@@ -17,11 +17,11 @@ test("troubleOf: ammo before losses before attack; none when fine", () => {
 });
 
 test("rosterGroups: one group per kind with state counts, trouble listed first and still counted", () => {
-  const a = sq("garrison"), b = sq("garrison"), c = sq("garrison", { ammo: 1 }), d = sq("police"), e = sq("para", { hitT: 99 });
+  const a = sq("garrison"), b = sq("garrison"), c = sq("garrison", { ammo: 1 }), d = sq("apc"), e = sq("para", { hitT: 99 });
   const st = new Map<U, string>([[a, "fortified"], [b, "fortified"], [c, "moving"], [d, "idle"], [e, "fighting"]]);
   const r = rosterGroups([e, d, c, b, a], u => st.get(u)!, 100);
   expect(r.trouble.map(t => [t.u, t.why])).toEqual([[c, "ammo"], [e, "attack"]]);
-  expect(r.groups.map(g => g.kind)).toEqual(["garrison", "para", "police"]); // build order, then the others
+  expect(r.groups.map(g => g.kind)).toEqual(["garrison", "apc", "para"]); // build order, then the others
   const g = r.groups[0];
   expect(g.total).toBe(3);
   expect(g.states).toEqual([["fortified", 2], ["moving", 1]]);
@@ -36,7 +36,7 @@ test("rosterGroups: nothing in, nothing out; dead squads dropped", () => {
 });
 
 test("rosterGroups: all in trouble still makes their groups", () => {
-  const a = sq("garrison", { ammo: 0 }), b = sq("police", { ammo: 0 });
+  const a = sq("garrison", { ammo: 0 }), b = sq("para", { ammo: 0 });
   const r = rosterGroups([a, b], () => "out of ammo", 0);
   expect(r.trouble.length).toBe(2);
   expect(r.groups.map(g => g.total)).toEqual([1, 1]);

@@ -678,18 +678,6 @@ test("0.70: the MOAB starts a few fires", () => {
   expect(lit).toBeGreaterThan(0);
 }, 120000);
 
-test("0.70: artillery shells sometimes start fires", () => {
-  let lit = 0;
-  for (let seed = 70; seed < 76; seed++) {
-    const s = strikeBattle(seed), [bx, by] = deepBuilding(s, 3);
-    s.charges.barrage = 1;
-    expect(s.useAbility("barrage", bx + 0.5, by + 0.5)).toBeNull();
-    resolve(s);
-    lit += s.fire.lit;
-  }
-  expect(lit).toBeGreaterThan(0);
-}, 120000);
-
 test("0.70: small arms and tanks start no fires", () => {
   const s = spreadBattle(77);
   s.dev.instantDeploy = true; s.dev.unlimitedMoney = true; s.dev.waves = true;

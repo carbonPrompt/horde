@@ -141,7 +141,7 @@ export const CATALOGUE: CitySpec[] = [
     id: "paris", name: "Paris, France", seed: 75004, osmRelation: null, boundaryQuery: "Paris, Ile-de-France, France",
     diagonals: ["Avenue des Champs-Élysées", "Boulevard Haussmann", "Boulevard Saint-Germain", "Avenue de l'Opéra", "Avenue de la Grande Armée",
       "Boulevard Voltaire", "Avenue Kléber", "Avenue Marceau"],
-    seaPoints: [], trial: "police", budget: 180_000_000, waveMul: 2.6, sites: 6, speedMul: 1.1,
+    seaPoints: [], trial: "howitzer", budget: 180_000_000, waveMul: 2.6, sites: 6, speedMul: 1.1,
     blurb: "The Seine and its islands, the grand boulevards and the hill of Montmartre.",
     areas: [
       a("Ile de la Cite", 48.8545, 2.347), { ...a("Louvre and Tuileries", 48.862, 2.333), waveMul: 1.0, sites: 3 }, a("Champ de Mars", 48.858, 2.2945),

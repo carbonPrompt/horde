@@ -66,7 +66,7 @@ test("step() and a snapshot-style read finish a step in progress first", () => {
 const QUERIES = new Set(("abilityCost atCap armedCivAt bevCenter bevLive bevUrgent bridgeAt canOrder canPlace canPlaceSupport civAt counts " +
   "cycleTargetOf demoAt demoCells fireChAt edgeEntry endRoundSummary entityAt escortCenter exportSupplyPlan footRect fortBoxOf gateMaxHp groupAlive " +
   "hasActiveSupport heatNow idx isFortified isSupplied isSwitching mobileAt nearest offerEnd orbitAlive orbitPos priceOf redeployNote " +
-  "remaining roughMul scoreNow sidOf soldierAt squadCenter storyOf strikeRefusal supportCost unitBySid unitCost wallMaxHp zoneAt zoneCost " +
+  "remaining leaderOf teamOf canFireAt guardsDry planOrdersOk roughMul scoreNow sidOf soldierAt squadCenter storyOf strikeRefusal supportCost unitBySid unitCost wallMaxHp zoneAt zoneCost " +
   "windNow dropTouchesZone engineLeashOk zoneHitShare zoneIndexAt zoneOfUnit zoneWallCells finishStep step beginStep stepAgents").split(" "));
 
 test("every sim call from the UI is a read or a guarded command", () => {

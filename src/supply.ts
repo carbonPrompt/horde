@@ -16,7 +16,7 @@ export interface PlanSupply { small: number; vehicle: number; auto: boolean; pri
 export type AmmoClass = "small" | "vehicle" | "shells"; // (0.72: "rockets" went with the HIMARS)
 export const ZONE_CLASSES: ("small" | "vehicle")[] = ["small", "vehicle"];
 const CLASS: Partial<Record<C.UnitKind, AmmoClass>> = {
-  garrison: "small", police: "small", militia: "small", para: "small",
+  garrison: "small", para: "small",
   apc: "vehicle", tank: "vehicle", mortar: "shells", howitzer: "shells",
 };
 /** null: not supplied (aircraft rearm at home, boats carry their own). */

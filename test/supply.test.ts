@@ -3,7 +3,7 @@ import * as C from "../src/config";
 import { ammoClass, storePoint, pickJob, wantsAuto, useRate, chinookEta, startingStock, autoDefault, crateRounds, cratePrice, engineerPrice } from "../src/supply";
 
 test("ammo classes", () => {
-  for (const k of ["garrison", "police", "militia", "para"] as const) expect(ammoClass(k)).toBe("small");
+  for (const k of ["garrison", "para"] as const) expect(ammoClass(k)).toBe("small");
   for (const k of ["apc", "tank"] as const) expect(ammoClass(k)).toBe("vehicle");
   for (const k of ["mortar", "howitzer"] as const) expect(ammoClass(k)).toBe("shells");
   for (const k of ["apache", "reaper", "gunboat", "battleship"] as const) expect(ammoClass(k)).toBe(null);
@@ -144,7 +144,7 @@ test("battle order arrives", () => {
   expect(s.supply[0].small).toBe(s0);
   expect(m0 - s.remaining()).toBe(3 * C.CRATE_PRICE_SMALL);
   for (let t = 0; t < C.CHINOOK_ETA_MAX + 4; t += C.DT) s.step(C.DT);
-  expect(s.supply[0].small).toBe(s0 + 3 * C.CRATE_SMALL);
+  expect(s.supply[0].small).toBe(s0 + 3 * C.CRATE_SMALL - s.guardRounds); // (0.74: the wall guards draw from the same stock)
   expect(s.stats.ev.k.filter(k => k === SE_CHINOOK).length).toBe(1);
 }, 60000);
 

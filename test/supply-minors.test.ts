@@ -103,7 +103,7 @@ test("minor 5b: paratroopers and APC dismounts running dry raise no out-of-ammo 
   expect(s.stats.ev.k.filter(k => k === SE_OUT_OF_AMMO).length).toBe(0);
   expect(s.pingLog.some(pg => pg.kind === "ammo")).toBe(false);
   expect(s.isSupplied(p)).toBe(false);
-  expect(s.isSupplied({ ...p, kind: "militia", parentUnit: {} } as any)).toBe(false);
+  expect(s.isSupplied({ ...p, kind: "garrison", apcTeam: true, parentUnit: {} } as any)).toBe(false);
   expect(s.isSupplied({ ...p, kind: "garrison" } as any)).toBe(true);
 }, 60000);
 

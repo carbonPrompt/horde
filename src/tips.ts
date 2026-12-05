@@ -14,7 +14,7 @@ export const TIPS = {
   endRound: "Only stragglers are left. End round (top bar) scores the round now; people in the zone count as saved.",
   views: "{key:view.heights} shows building heights, {key:view.ranges} shows unit ranges, {key:view.heatmap} shows where your kills happen.",
   build: "Build menus: {key:menu.units} Units, {key:menu.actions} Actions, {key:menu.support} Support, then the item's key (Shift: keep it open). Drag tiles onto the quick bar ({key:quick.1}-{key:quick.5}). Keys and layout: Settings > Controls.",
-  orders: "Right-click sends them. {key:order.amove} attack-move, {key:order.patrol} patrol, {key:order.escort} escort a person, {key:order.stop} stop, {key:order.standby} stand by (hold fire). Shift queues orders. The arrow keys always move the camera.",
+  orders: "Right-click sends them. {key:order.amove} attack-move, {key:order.patrol} patrol, {key:order.escort} escort a person, {key:order.stop} stop, {key:order.standby} stand by, {key:order.fire} Sustained Fire on a spot. Shift queues orders.",
   groups: "Battle groups: select units, press Ctrl+{key:group.1} to Ctrl+{key:group.5}. Then the key alone selects them, twice jumps there. {key:squad.next} jumps to your next squad. {key:quick.1}-{key:quick.5} are the quick bar.",
   gunship: "AC-130 on station. Click the plane with Move/Aim: right-click sends it to a new spot, Delete sends it home (before it arrives: charge back).",
   refuse: "This person refuses to leave. Park a unit next to them for a while to talk them out.",

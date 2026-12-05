@@ -40,10 +40,10 @@
   "h": 540
  },
  "chinook-drop": {
-  "version": "0.72.0",
+  "version": "0.74.0",
   "rev": 1,
   "recipeHash": "98d847f65988",
-  "bytes": 28710,
+  "bytes": 28671,
   "w": 960,
   "h": 262
  },
@@ -72,10 +72,10 @@
   "h": 218
  },
  "clip-box-select-move": {
-  "version": "0.61.0",
+  "version": "0.74.0",
   "rev": 1,
   "recipeHash": "6658822fede4",
-  "bytes": 153739,
+  "bytes": 134130,
   "w": 800,
   "h": 218
  },
@@ -108,6 +108,14 @@
   "rev": 1,
   "recipeHash": "f6882a6948ea",
   "bytes": 255399,
+  "w": 800,
+  "h": 218
+ },
+ "clip-sustained-fire": {
+  "version": "0.74.0",
+  "rev": 5,
+  "recipeHash": "ea2261f07351",
+  "bytes": 113959,
   "w": 800,
   "h": 218
  },
@@ -224,10 +232,10 @@
   "h": 178
  },
  "grid-card-units": {
-  "version": "0.71.4",
+  "version": "0.73.0",
   "rev": 1,
-  "recipeHash": "7e8e28472efa",
-  "bytes": 38220,
+  "recipeHash": "77cea343e992",
+  "bytes": 35389,
   "w": 1366,
   "h": 178
  },
@@ -444,6 +452,14 @@
   "rev": 1,
   "recipeHash": "047f315ed0c3",
   "bytes": 32937,
+  "w": 960,
+  "h": 262
+ },
+ "sustained-fire": {
+  "version": "0.74.0",
+  "rev": 5,
+  "recipeHash": "8abcedaa0dff",
+  "bytes": 30196,
   "w": 960,
   "h": 262
  },

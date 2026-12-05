@@ -55,6 +55,10 @@ Notes:
 - Use the string `"Infinity"` for unlimited values (the template shows it on boats' HP and some ammo).
 - A value must keep its type: a number stays a number, text stays text.
 - Adding brand-new units is not supported yet; change existing ones (names, stats and descriptions all included).
+- 0.74 retired the Artillery Barrage, the Armory and the Precinct (and their Militia and Police units). A mod that still
+  names `barrage`, `militia` or `police` loads; those lines are reported as "no such entry" and skipped.
+- Sustained Fire and the APC team have their own constants: `SF_RADIUS`, `SF_SELF`, `SF_ART_SCATTER_MUL`,
+  `APC_REMOUNT_S`, `APC_TEAM_LEASH`, `APC_TEAM_AMMO`.
 
 ## The save file
 

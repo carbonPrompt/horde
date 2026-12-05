@@ -16,8 +16,8 @@ test("grid defaults follow the design tables", () => {
     "cam.spot1": "f6", "cam.spot2": "f7", "cam.spot3": "f8", "cam.spot4": "f9",
   };
   const items: [string, string][] = [["garrison", "q"], ["apc", "r"], ["tank", "t"], ["mortar", "a"], ["howitzer", "s"], ["gunboat", "f"], ["battleship", "g"],
-    ["apache", "z"], ["reaper", "v"], ["gunship", "b"], ["airstrike", "q"], ["a10", "w"], ["firebomb", "e"], ["cluster", "r"], ["barrage", "t"], ["tomahawk", "a"], ["moab", "s"], ["nuke", "d"],
-    ["para", "f"], ["c4", "g"], ["supply_drop", "x"], ["depot", "v"], ["firecharge", "b"], ["evac", "q"], ["command", "w"], ["repair", "e"], ["radio", "r"], ["supply", "t"], ["budget", "a"], ["police", "s"], ["militia", "d"]];
+    ["apache", "z"], ["reaper", "v"], ["gunship", "b"], ["airstrike", "q"], ["a10", "w"], ["firebomb", "e"], ["cluster", "r"], ["tomahawk", "a"], ["moab", "s"], ["nuke", "d"],
+    ["para", "f"], ["c4", "g"], ["supply_drop", "x"], ["depot", "v"], ["firecharge", "b"], ["evac", "q"], ["command", "w"], ["repair", "e"], ["radio", "r"], ["supply", "t"], ["budget", "a"]];
   for (const [t, k] of items) want[`build.${t}`] = k;
   for (const [id, k] of Object.entries(want)) expect([id, g[id]]).toEqual([id, k]);
 });

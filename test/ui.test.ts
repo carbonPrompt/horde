@@ -620,7 +620,7 @@ test("0.61: build menu tiles are 48 px with a 44 px picture; the orders column n
 
 test("0.61: every sprite the redo covered is in assets/sprites, 64 px square", () => {
   const { readFileSync } = require("fs");
-  for (const k of ["a10", "airstrike", "apc", "barrage", "budget", "c130", "cluster", "command", "depot", "helo_ch47", "helo_uh60", "howitzer", "jet", "militia_b", "moab", "police", "repair", "supply"]) {
+  for (const k of ["a10", "airstrike", "apc", "budget", "c130", "cluster", "command", "depot", "helo_ch47", "helo_uh60", "howitzer", "jet", "moab", "repair", "supply"]) {
     const b: Buffer = readFileSync(import.meta.dir + `/../assets/sprites/${k}.png`);
     expect(b.readUInt32BE(16)).toBe(64); expect(b.readUInt32BE(20)).toBe(64); // PNG IHDR width, height
   }

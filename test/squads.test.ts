@@ -10,7 +10,7 @@ test("squad sizes", () => {
   expect(squadSize("garrison")).toBe(4);
   expect(squadSize("para")).toBe(5);
   expect(squadSize("apc")).toBe(0);
-  expect(SQUAD_KINDS).toEqual(["garrison", "para", "police", "militia"]); // 0.52: police and militia
+  expect(SQUAD_KINDS).toEqual(["garrison", "para"]); // 0.74: police and militia retired
 });
 
 test("a full squad fires what the old single unit fired", () => {
@@ -391,12 +391,10 @@ test("Design ruling: GARRISON_FIRE_MUL scales a Garrison rifleman's damage, nobo
 // ---------- 0.52: soldiers are dots ----------
 import { fireTeamForm, roofShuffle, squadSize as sz052, soldierStats as st052, SQUAD_KINDS as SK052 } from "../src/squads";
 
-test("0.52: police and militia are squads with a ring color each; every people kind has a ring", () => {
-  expect(sz052("police")).toBe(3); expect(sz052("militia")).toBe(4);
+test("0.52: every people kind has a ring color of its own (0.74: Troops and Paratroopers)", () => {
   for (const k of SK052) expect(C.RING_COLOR[k]).toMatch(/^#[0-9a-f]{6}$/);
   expect(new Set(SK052.map(k => C.RING_COLOR[k])).size).toBe(SK052.length); // all different
-  expect(st052("police", "rifle").hp).toBeCloseTo(C.UNITS.police.mobile!.hp / 3, 6); // the unit's hp shared out
-  expect(st052("militia", "rifle").rate * 4).toBeCloseTo(C.UNITS.militia.rate!, 6); // the squad fires what the unit fired
+  expect(st052("para", "rifle").hp).toBeCloseTo(C.UNITS.para.mobile!.hp / sz052("para"), 6); // the unit's hp shared out
 });
 
 test("0.52: fire team: the leader at the point, file lines up behind the heading, wedge fans out", () => {

@@ -30,6 +30,7 @@ export const CMD_DESC: Record<string, string> = {
   standby: "Hold fire and stay put until ordered again.",
   fortify: "{key:order.fortify}, then click a roof (or right-click a roof): the squad climbs up and digs in.",
   wet: `{key:order.wet}, then click within ${C.ENGINE_RANGE_M} m of the Fire Engine: it soaks the buildings there so a fire won't take them (fires in reach come first).`,
+  fire: "{key:order.fire}, then click a spot: the selected units keep firing on it. Artillery shells it until its rounds run out; Tanks, APCs, Troops and boats move into range and hit infected within " + (C.SF_RADIUS * C.CELL_M) + " m of it.", // 0.74
   dismount: "Climb down from the roof onto the street.",
   topup: "Fly in replacements for the soldiers this squad lost.",
   target: "Change what this unit shoots first: nearest, closest to the walls, or chasers.",
@@ -44,7 +45,7 @@ export function dropArmMatches(arm: number[] | null, sx: number, sy: number, ex:
 
 /** The command card. Nothing selected: the map tools and zone commands. Units selected: their orders. A selection with
  *  nothing that takes orders (a building, an emplacement): targeting and remove/pull out. */
-export function commandCard(ctx: { phase: "plan" | "battle" | "over"; orderable: { kind: string; fort?: string; standby?: boolean; damaged?: boolean }[]; anySelected: boolean; armed: string | null; tool: string; zone?: boolean }): CardButton[] {
+export function commandCard(ctx: { phase: "plan" | "battle" | "over"; orderable: { kind: string; fort?: string; standby?: boolean; damaged?: boolean }[]; anySelected: boolean; armed: string | null; tool: string; fire?: boolean; zone?: boolean }): CardButton[] {
   if (!ctx.anySelected && ctx.zone && ctx.phase === "battle") return [{ id: "buytroops", label: "Buy Troops here", key: "" }]; // a selected safe zone
   if (!ctx.anySelected) return TOOLS().map(([id, label, key, isTool]) => ({ id, label, key, ...(isTool ? { tool: id, on: ctx.tool === id } : {}) }));
   const out: CardButton[] = [];
@@ -57,7 +58,8 @@ export function commandCard(ctx: { phase: "plan" | "battle" | "over"; orderable:
     if (troops.length) out.push({ id: "fortify", label: troops.every(u => u.fort === "up") ? "Dismount" : "Fortify", key: K("order.fortify"), on: ctx.armed === "fortify" });
     if (us.some(u => u.kind === "fireengine")) out.push({ id: "wet", label: "Wet", key: K("order.wet"), on: ctx.armed === "wet" }); // 0.71
     if (ctx.phase === "battle" && us.some(u => u.damaged)) out.push({ id: "topup", label: "Top up", key: K("order.topup") });
-  }
+  } else if (ctx.fire) out.push({ id: "stop", label: "Stop", key: K("order.stop") }, { id: "standby", label: "Stand by", key: K("order.standby"), on: false }); // 0.74: artillery alone: Stop ends its Sustained Fire
+  if (ctx.fire && ctx.phase !== "over") out.push({ id: "fire", label: "Sustained Fire", key: K("order.fire"), on: ctx.armed === "fire" }); // 0.74: artillery too
   out.push({ id: "target", label: "Target", key: K("order.target") });
   if (ctx.phase !== "over") out.push({ id: "remove", label: ctx.phase === "plan" ? "Remove" : "Pull out", key: K("order.remove") });
   return out;

@@ -108,7 +108,7 @@ test("0.55: controlsRows lists every action in Controls-page groups", async () =
   const g = controlsRows(defaultBinds());
   expect(g.map(x => x.group)).toEqual(["Camera", "Always", "With units selected", "Nothing selected", "Battle groups", "Quick bar", "Build menus"]);
   const build = g.find(x => x.group === "Build menus")!;
-  expect(build.rows.length).toBe(3 + 1 + 34); // 0.63: + Back (0.69: + Fire Charge; 0.71: + Fire Engine, MAFFS, Bucket; 0.72: - Sniper, Turret, HIMARS)
+  expect(build.rows.length).toBe(3 + 1 + 31); // 0.63: + Back (0.69: + Fire Charge; 0.71: + Fire Engine, MAFFS, Bucket; 0.72: - Sniper, Turret, HIMARS; 0.74: - Barrage, Precinct, Armory)
   expect(build.rows.slice(0, 3).map(r => r.id)).toEqual(["menu.units", "menu.actions", "menu.support"]);
   expect(build.rows.find(r => r.id === "build.garrison")).toEqual({ id: "build.garrison", label: "Troops", key: "T", sub: "Units" });
   expect(g.find(x => x.group === "Camera")!.rows.map(r => r.key)).toEqual(["W", "A", "S", "D", "F6", "F7", "F8", "F9"]); // 0.63: camera spots

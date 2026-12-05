@@ -10,7 +10,6 @@
  {"name": "naval-1", "seconds": 4.0, "seed": 101, "prompt": "Warship naval gun salvo, three heavy cannon blasts in quick succession over water with deep echo, realistic"},
  {"name": "chaingun-1", "seconds": 2.0, "seed": 111, "prompt": "Attack helicopter 30 millimeter chain gun firing a burst, fast heavy thudding rounds with rotor noise, realistic"},
  {"name": "missile-1", "seconds": 2.5, "seed": 121, "prompt": "Air-to-ground missile launch from a drone, sharp ignition hiss and fast whoosh, realistic"},
- {"name": "pistol-1", "seconds": 1.5, "seed": 131, "prompt": "Police officers firing handguns and a shotgun, several quick pistol shots in a street, realistic"},
  {"name": "boom-small-1", "seconds": 2.5, "seed": 141, "prompt": "Small explosion, grenade blast in a street, sharp bang with debris and short echo, realistic"},
  {"name": "boom-small-2", "seconds": 2.5, "seed": 142, "prompt": "Small high explosive shell impact, crisp blast with dirt and debris falling, realistic"},
  {"name": "boom-med-1", "seconds": 3.5, "seed": 151, "prompt": "Mortar shell explosion impact in a city, loud blast, debris and glass falling, realistic war recording"},

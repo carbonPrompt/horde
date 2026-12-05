@@ -16,17 +16,16 @@ export interface Soldier {
   to?: [number, number]; // 0.52: a rooftop soldier walking to another firing point (cell) while it is quiet
 }
 
-export const SQUAD_KINDS: C.UnitKind[] = ["garrison", "para", "police", "militia"]; // 0.52: police and militia too
+export const SQUAD_KINDS: C.UnitKind[] = ["garrison", "para"];
 
 export function squadSize(kind: C.UnitKind): number {
-  return kind === "garrison" ? C.SQUAD_GARRISON : kind === "para" ? C.SQUAD_PARA
-    : kind === "police" ? C.SQUAD_POLICE : kind === "militia" ? C.SQUAD_MILITIA : 0;
+  return kind === "garrison" ? C.SQUAD_GARRISON : kind === "para" ? C.SQUAD_PARA : 0;
 }
 
 /** One soldier's share of the unit: a full squad fires what the old single unit fired. */
 export function soldierStats(kind: C.UnitKind, role: Soldier["role"]) {
   const spec = C.UNITS[kind], n = Math.max(1, squadSize(kind));
-  const hp = spec.mobile && (kind === "para" || kind === "police" || kind === "militia") ? spec.mobile.hp / n : C.SOLDIER_HP; // 0.50: Troops soldiers keep SOLDIER_HP (0.52: police/militia share their unit hp like para)
+  const hp = spec.mobile && kind === "para" ? spec.mobile.hp / n : C.SOLDIER_HP; // 0.50: Troops soldiers keep SOLDIER_HP
   const mul = kind === "garrison" ? C.GARRISON_FIRE_MUL : 1;
   return { rate: spec.rate! / n, damage: spec.damage! * mul, range: spec.range, ammo: Math.ceil(spec.ammo / n), hp };
 }

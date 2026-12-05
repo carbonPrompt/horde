@@ -3,9 +3,9 @@
 
 export type SpriteKey =
   | "garrison" | "mortar" | "howitzer" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper"
-  | "para" | "police" | "militia" | "fireengine"
-  | "evac" | "budget" | "repair" | "radio" | "supply" | "command" | "police_b" | "militia_b"
-  | "airstrike" | "firebomb" | "supply_drop" | "barrage" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket" | "order" | "c4" | "depot" | "firecharge"
+  | "para" | "fireengine"
+  | "evac" | "budget" | "repair" | "radio" | "supply" | "command"
+  | "airstrike" | "firebomb" | "supply_drop" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket" | "order" | "c4" | "depot" | "firecharge"
   | "zone" | "gate" | "remove" | "pan" | "heatmap"
   | "helo_uh60" | "helo_ch47" | "c130" | "jet";
 
@@ -202,48 +202,6 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       ".....kk....kk...",
     ],
   },
-  police: {
-    accent: "#64b5f6", accentDark: "#1d4ed8",
-    grid: [
-      "....kkkkkkkk....",
-      "...kAAAAAAAAk...",
-      "..kAAyyyyyyAAk..",
-      "..kAkkkkkkkkAk..",
-      "...kdmccccmdk...",
-      ".kkkddddddddkkk.",
-      "kccccmAAAAmlllAk",
-      "kcwwcmAAAAmlllAk",
-      "kcwwcmllllmdddk.",
-      "kccccmddddm.k...",
-      ".kkkkkddddk.....",
-      "....kddkkddk....",
-      "...kddk..kddk...",
-      "...kddk..kddk...",
-      "...kkk....kkk...",
-      "................",
-    ],
-  },
-  militia: {
-    accent: "#aed581", accentDark: "#3f6212",
-    grid: [
-      "....kkkkkkkk....",
-      "...kggggggggk...",
-      "..kggGGGGGGggk..",
-      "..kgkkkkkkkkk...",
-      "...kdmwwwwmdk...",
-      "..kkddddddddkkk.",
-      ".kAAmmmmmmmmllwk",
-      ".kAamllllllmmkk.",
-      "..kddddddddddk..",
-      "..kbbBBBBBBBBbk.",
-      ".kbBBBBbBBbBBBBk",
-      ".kbbbbbbBBbbbbbk",
-      ".kBBBBBBBBBBBBBk",
-      "..kkkkkkkkkkkkk.",
-      "................",
-      "................",
-    ],
-  },
   budget: {
     accent: "#ffd54f", accentDark: "#b45309",
     grid: [
@@ -366,48 +324,6 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "kAAddddddddddAAk",
       ".kAAAAAAAAAAAAk.",
       "..kkkkkkkkkkkk..",
-      "................",
-      "................",
-    ],
-  },
-  police_b: {
-    accent: "#64b5f6", accentDark: "#1d4ed8",
-    grid: [
-      "..kkkkkkkkkkkk..",
-      ".kAAAAAAAAAAAAk.",
-      "kAAddddddddddAAk",
-      "kAddkkkkkkkkddAk",
-      "kAdkcccccccckdAk",
-      "kAdkccyyyycckdAk",
-      "kAdkcyyyyyyckdAk",
-      "kAdkccyyyycckdAk",
-      "kAddkcccccckddAk",
-      "kAdddkkkkkkdddAk",
-      "kAddddkkkkddddAk",
-      "kAAddddddddddAAk",
-      ".kAAAAAAAAAAAAk.",
-      "..kkkkkkkkkkkk..",
-      "................",
-      "................",
-    ],
-  },
-  militia_b: {
-    accent: "#aed581", accentDark: "#3f6212",
-    grid: [
-      "..kkkkkkkkkkkk..",
-      ".kggggggggggggk.",
-      "kggddddddddddggk",
-      "kgddkkddddkkddgk",
-      "kgdkGGkddkGGkdgk",
-      "kgddkGGkkGGkddgk",
-      "kgdddkGGGGkdddgk",
-      "kgddkGGkkGGkddgk",
-      "kgdkGGkddkGGkdgk",
-      "kgddkkddddkkddgk",
-      "kggddddddddddggk",
-      ".kggggggggggggk.",
-      "..kkkkkkkkkkkk..",
-      "................",
       "................",
       "................",
     ],
@@ -578,27 +494,6 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "....kkkkkkkk....",
       "...o..o..o......",
       "..o..o..o.......",
-    ],
-  },
-  barrage: {
-    accent: "#f48fb1", accentDark: "#be185d",
-    grid: [
-      "..k.......k.....",
-      ".kAk.....kAk....",
-      ".kAk..k..kAk....",
-      ".kmk.kAk.kmk....",
-      ".kmk.kAk.kmk....",
-      ".kdk.kmk.kdk....",
-      "..k..kmk..k.....",
-      ".....kdk........",
-      "......k.........",
-      "...o.....o......",
-      "..ooo...ooo..o..",
-      ".oyyyo.oyyyo.oo.",
-      "kkkkkkkkkkkkkkkk",
-      "dddddddddddddddd",
-      "................",
-      "................",
     ],
   },
   moab: {
@@ -1072,7 +967,5 @@ export function initSprites() {
 export const hiResSprite = (k: string) => !!((globalThis as any).HORDE_SPRITES ?? {})[k];
 
 export function supportSpriteKey(k: string): SpriteKey {
-  if (k === "police") return "police_b";
-  if (k === "militia") return "militia_b";
   return k as SpriteKey;
 }

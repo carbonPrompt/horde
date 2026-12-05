@@ -39,18 +39,18 @@ test("0.66: atCap: bought to the cap with nothing left, until Keep fighting", ()
   expect(s.atCap("moab")).toBe(false);
 });
 
-test("0.66: Armory cap is off after Keep fighting", () => {
+test("0.66: Repair Yard cap is off after Keep fighting (0.74: was the Armory)", () => {
   const s = mkZ();
   let placed = 0, skip = 0, refused = "";
-  while (placed < C.MILITIA_MAX && skip < 4000) { const [x, y] = zoneRoof(s, skip); skip += 7; if (s.placeSupport("militia", x, y) === null) placed++; }
-  expect(placed).toBe(C.MILITIA_MAX);
-  expect(s.atCap("militia")).toBe(true);
-  for (; skip < 4000; skip += 7) { const [x, y] = zoneRoof(s, skip); const e = s.placeSupport("militia", x, y); if (e && /Only/.test(e)) { refused = e; break; } }
+  while (placed < C.REPAIR_MAX && skip < 4000) { const [x, y] = zoneRoof(s, skip); skip += 7; if (s.placeSupport("repair", x, y) === null) placed++; }
+  expect(placed).toBe(C.REPAIR_MAX);
+  expect(s.atCap("repair")).toBe(true);
+  for (; skip < 4000; skip += 7) { const [x, y] = zoneRoof(s, skip); const e = s.placeSupport("repair", x, y); if (e && /Only/.test(e)) { refused = e; break; } }
   expect(refused).toMatch(/Only/);
   s.dev.waves = false; s.startBattle(); s.markKeepFighting();
-  expect(s.atCap("militia")).toBe(false);
+  expect(s.atCap("repair")).toBe(false);
   let more = false;
-  for (; skip < 4000 && !more; skip += 7) { const [x, y] = zoneRoof(s, skip); if (s.placeSupport("militia", x, y) === null) more = true; }
+  for (; skip < 4000 && !more; skip += 7) { const [x, y] = zoneRoof(s, skip); if (s.placeSupport("repair", x, y) === null) more = true; }
   expect(more).toBe(true);
 }, 60000);
 

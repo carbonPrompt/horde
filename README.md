@@ -59,7 +59,11 @@ every release, and Settings can install updates automatically. Your save is back
   battle reopens its after-action report.
 - **Supply.** Ammo is a stock in each safe zone, not endless. Engineers (real people, orange dots) carry crates to
   your units, climb closed walls to reach the ones outside and repair walls. Restock by Chinook from the Inventory
-  window, or let auto-restock do it on Easy and Medium. Nobody opens a gate for supply.
+  window, or let auto-restock do it on Easy and Medium. Nobody opens a gate for supply. The unseen guards on your
+  walls fire from the same small-arms stock: run it dry and the walls go quiet.
+- **Sustained Fire.** Select units, press the fire key and click a spot: Mortars and Howitzers shell it until their
+  rounds run out, and Tanks, APCs, Troops and boats move into range and hit the infected who come through it. An APC
+  carries a Troops team that gets out to fight and back in when the APC moves; click either and you direct both.
 - **Fire.** Napalm strips and Fire Charges burn what crosses them, and fire spreads through buildings and parks with the
   wind; wide streets and water hold it. Infected walk straight in, and its heat burns anything walking close beside
   it. People keep their distance, your troops burn too (soldiers out of the fight slowly heal, never to full), and
