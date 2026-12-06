@@ -64,7 +64,7 @@ export const RECIPES: Recipe[] = [
     setup: [ZONE, "place garrison 191,119", "battle", "advance 3", "select 191,119", "click 192,126 right"], action: ["advance 12.5"] },
   { ...FH, rev: 7, id: "controls-hud", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 340, 1366, 406], setup: [...BATTLE(3), "select 172,78", "cursor off"] }, // 0.51 (0.63: the Grid card)
   { ...FH, rev: 1, id: "grid-card-idle", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "cursor off"] }, // 0.63
-  { ...FH, rev: 1, id: "grid-card-units", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "key g", "cursor off"] }, // 0.63
+  { ...FH, rev: 2, id: "grid-card-units", kind: "shot", size: [1366, 768], camera: { x: 191, y: 106, scale: 4 }, crop: [0, 568, 1366, 178], setup: [...BATTLE(3), "key z", "cursor off"] }, // 0.63 (0.75: Units is Z on the grid; "key g" showed Support)
   // ---------- clips ----------
   { ...FH, id: "clip-draw-zone", kind: "clip", camera: { x: 191, y: 106, scale: 4.5 }, crop: MAP, seconds: 5, setup: [],
     action: ["tool zone", "click 165,82", "advance 0.7", "click 217,82", "advance 0.7", "click 217,130", "advance 0.7", "click 165,130", "advance 0.7", "click 165,82"] },

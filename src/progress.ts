@@ -9,7 +9,7 @@ export const UNLOCK_XP: Record<string, number> = { // 0.35.1: spaced so bronze o
   command: 900,
   battleship: 1600, tank: 2200,
   apache: 3200, a10: 3200, reaper: 4000,
-  moab: 4800, tomahawk: 6000, cluster: 7200, gunship: 8300, nuke: 9500,
+  moab: 4800, cluster: 7200, gunship: 8300, nuke: 9500,
 };
 
 export const RANKS: [string, number][] = [

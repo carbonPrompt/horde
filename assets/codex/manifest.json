@@ -16,7 +16,7 @@
   "h": 178
  },
  "battle-money-bar": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "82bade85e66e",
   "bytes": 9664,
@@ -64,10 +64,10 @@
   "h": 218
  },
  "clip-attack-move": {
-  "version": "0.71.0",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "84cdae358743",
-  "bytes": 148530,
+  "bytes": 148770,
   "w": 800,
   "h": 218
  },
@@ -80,10 +80,10 @@
   "h": 218
  },
  "clip-c4-bridge": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "f3eace630b9d",
-  "bytes": 38850,
+  "bytes": 38928,
   "w": 800,
   "h": 218
  },
@@ -184,42 +184,42 @@
   "h": 262
  },
  "fire-charge-line": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 2,
   "recipeHash": "a9c7437a5f9f",
-  "bytes": 28898,
+  "bytes": 30516,
   "w": 960,
   "h": 262
  },
  "fire-engine-at-work": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "03b70ebb7830",
-  "bytes": 23871,
+  "bytes": 25657,
   "w": 960,
   "h": 262
  },
  "fire-napalm-street": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 2,
   "recipeHash": "0d4c85bded8a",
-  "bytes": 13799,
+  "bytes": 13930,
   "w": 960,
   "h": 262
  },
  "fire-road-holds": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "5ed4a3526a3b",
-  "bytes": 17629,
+  "bytes": 17885,
   "w": 960,
   "h": 262
  },
  "fire-spread-block": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "f2ca542a992f",
-  "bytes": 27989,
+  "bytes": 28765,
   "w": 960,
   "h": 262
  },
@@ -232,10 +232,10 @@
   "h": 178
  },
  "grid-card-units": {
-  "version": "0.73.0",
-  "rev": 1,
-  "recipeHash": "77cea343e992",
-  "bytes": 35389,
+  "version": "0.75.0",
+  "rev": 2,
+  "recipeHash": "9305e7dd27c9",
+  "bytes": 40599,
   "w": 1366,
   "h": 178
  },
@@ -272,18 +272,18 @@
   "h": 262
  },
  "howto-11-menu": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 2,
   "recipeHash": "62ebf66171a1",
-  "bytes": 11502,
+  "bytes": 12946,
   "w": 505,
   "h": 178
  },
  "howto-11-nofire": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "9b8ae7234854",
-  "bytes": 30582,
+  "bytes": 30484,
   "w": 960,
   "h": 262
  },
@@ -400,10 +400,10 @@
   "h": 300
  },
  "maffs-line": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "6937dbff0213",
-  "bytes": 25972,
+  "bytes": 25685,
   "w": 960,
   "h": 262
  },
@@ -416,10 +416,10 @@
   "h": 540
  },
  "roster-folded": {
-  "version": "0.71.4",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "bd4d24e1ed47",
-  "bytes": 13489,
+  "bytes": 14074,
   "w": 520,
   "h": 178
  },
@@ -432,10 +432,10 @@
   "h": 262
  },
  "stats-achievements": {
-  "version": "0.72.0",
+  "version": "0.75.0",
   "rev": 1,
   "recipeHash": "5eab3a27c78d",
-  "bytes": 118254,
+  "bytes": 118069,
   "w": 1440,
   "h": 868
  },

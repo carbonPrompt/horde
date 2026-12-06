@@ -48,7 +48,7 @@ const atLeast = (m: string | null, want: string) => medalRank(m) >= MEDAL_RANK[w
 
 /** Units the player builds (paratroopers come by strike). */
 export const BUILDABLE: string[] = ["garrison", "mortar", "howitzer", "apc", "tank", "gunboat", "battleship", "apache", "reaper"];
-/** Strikes delivered from the air (Ground Pounder): everything except artillery and the ship-launched Tomahawk. */
+/** Strikes delivered from the air (Ground Pounder): everything except artillery (0.75: the ship-launched Tomahawk retired). */
 export const AIR_STRIKES: string[] = ["airstrike", "firebomb", "para", "supply_drop", "moab", "nuke", "a10", "cluster", "gunship"];
 export const ALL_STRIKES: string[] = Object.keys(C.ABILITIES);
 
@@ -149,11 +149,11 @@ battle("Units", "survivor", "Survivor", 3, "One unit kills 1,000 infected in a b
   f => [Math.max(0, ...f.units.filter(u => !u.lost).map(u => u.kills)), 1000]);
 count("Units", "grenadier", "Grenadier", 2, "Paratrooper grenades kill 200 infected in one battle.", f => f.counters.grenadierKills, 200);
 
-// Strikes (14): one single use reaches the number (0.71: + the two water drops, counted per battle)
+// Strikes (13): one single use reaches the number (0.71: + the two water drops, counted per battle)
 const bestStrike = (f: BF, k: string) => Math.max(0, ...f.strikes.filter(s => s.kind === k).map(s => s.kills + (k === "para" ? s.dropKills : 0)));
 const STRIKE_GOALS: [string, string, number, Tier][] = [["airstrike", "Danger Close", 300, 2], ["firebomb", "Firestorm", 300, 2], ["para", "Airborne", 500, 2],
   ["moab", "Massive Ordnance", 1500, 3], ["nuke", "Ground Zero", 5000, 4], ["a10", "Gun Run", 250, 2],
-  ["cluster", "Saturation", 400, 2], ["tomahawk", "Deep Strike", 300, 2], ["gunship", "Spectre", 600, 3]];
+  ["cluster", "Saturation", 400, 2], ["gunship", "Spectre", 600, 3]];
 for (const [k, name, goal, tier] of STRIKE_GOALS)
   count("Strikes", `strike_${k}`, name, tier, k === "para"
     ? `One Paratroopers drop kills ${n(goal)} infected (the squads' kills over the battle).`
@@ -208,7 +208,7 @@ battle("Challenge", "bev_research", "Research Continues", 2, "Battle Events: get
 battle("Challenge", "bev_power", "Lights On", 2, "Battle Events: keep the power station running until the round ends.", f => bevWon(f, "power"));
 battle("Challenge", "bev_all", "All Hands", 3, "Battle Events: win 3 events in one battle.", f => f.bevents.filter(e => e.won).length >= 3, f => [f.bevents.filter(e => e.won).length, 3]);
 battle("Challenge", "ground_game", "Boots Only", 2, "Complete a round without calling in any strike.", f => f.round && f.saved > 0 && f.strikes.length === 0);
-battle("Challenge", "ground_pounder", "Ground Pounder", 3, "Complete a round with no aircraft: no Apache, no Reaper, no strikes from the air (artillery and Tomahawk are allowed).",
+battle("Challenge", "ground_pounder", "Ground Pounder", 3, "Complete a round with no aircraft: no Apache, no Reaper, no strikes from the air (artillery is allowed).",
   f => f.round && f.saved > 0 && !f.units.some(u => u.kind === "apache" || u.kind === "reaper") && !f.strikes.some(s => AIR_STRIKES.includes(s.kind)));
 battle("Challenge", "lean_force", "Lean Force", 3, "Earn Gold with 6 units or fewer (paratroopers not counted).", f => atLeast(f.medal, "Gold") && f.units.filter(u => u.kind !== "para").length <= 6);
 battle("Challenge", "penny_pincher", "Penny Pincher", 3, "Earn a medal Under Budget on Insane.", f => !!f.medal && f.underBudget && f.difficulty === "insane");

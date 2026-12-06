@@ -170,7 +170,7 @@ export interface Transport {
   hoverS: number;
   color: string;
   label?: string;
-  air?: string; // which airframe to draw when the kind alone doesn't say (A-10, AC-130, MC-130, Tomahawk)
+  air?: string; // which airframe to draw when the kind alone doesn't say (A-10, AC-130, MC-130)
   waitFor?: Support; // 0.65: an evac lift: it hovers on the pad while this pad's lift is down
 }
 export interface Parachute {
@@ -482,8 +482,8 @@ export class Sim {
   buildingsCollapsed = 0;
 
   // Abilities, air/ground deployment transports, parachutes, supply crates, and bridges.
-  charges: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, tomahawk: 0, gunship: 0, maffs: 0, bucket: 0 };
-  bought: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, tomahawk: 0, gunship: 0, maffs: 0, bucket: 0 };
+  charges: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, gunship: 0, maffs: 0, bucket: 0 };
+  bought: Record<C.AbilityKind, number> = { airstrike: 0, firebomb: 0, para: 0, supply_drop: 0, moab: 0, nuke: 0, a10: 0, cluster: 0, gunship: 0, maffs: 0, bucket: 0 };
   fallout: Fallout[] = [];
   bucketHelos: BucketHelo[] = []; // 0.71: Black Hawks with water buckets working a fire
   orbits: Orbit[] = []; // AC-130s: inbound, on station until `until`, away refueling until `until`, or leaving for good
@@ -1602,13 +1602,6 @@ export class Sim {
     });
   }
 
-  /** A cruise missile: flies in from off the map and ends at `(tx, ty)` when it hits, `dur` seconds from now. */
-  spawnMissile(tx: number, ty: number, dur: number, color: string, label?: string) {
-    const ang = (this.tick * 0.37 + tx * 0.05) % 6.2832, dist = Math.max(this.w, this.h) * 0.9;
-    const sx = tx - Math.cos(ang) * dist, sy = ty - Math.sin(ang) * dist;
-    this.transports.push({ kind: "jet_strike", x: sx, y: sy, sx, sy, tx, ty, ex: tx, ey: ty, angle: ang, t: 0, dur, hoverS: 0, color, label, air: "tomahawk" });
-  }
-
   /** Spawn descending parachutes (`trooper`, `supply`, or `apc`) around `(x, y)`. */
   spawnChutes(kind: Parachute["kind"], x: number, y: number, count: number, descentS: number, color: string) {
     for (let i = 0; i < count; i++) {
@@ -2122,6 +2115,7 @@ export class Sim {
 
   /** Fire an ability at (x,y); the airstrike also takes the end of its run (x2,y2). */
   useAbility(k: C.AbilityKind, x: number, y: number, x2 = x, y2 = y): string | null { this.fin();
+    if (!C.ABILITIES[k]) return C.RETIRED_NAMES[k] ? `The ${C.RETIRED_NAMES[k]} has been retired.` : "No such action."; // 0.75: a replay or old plan can still name one
     if (this.phase !== "battle") return "Abilities are used during the battle.";
     if (this.charges[k] <= 0) return `No ${C.ABILITIES[k].name.toLowerCase()} left. Buy them while planning.`;
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return "Off the map.";
@@ -2176,8 +2170,6 @@ export class Sim {
       this.spawnFlyover("jet_strike", (x + x2) / 2, (y + y2) / 2, delay * 1.35, "#90a4ae", Math.atan2(y2 - y, x2 - x), "A-10 Gun Run", "a10");
     } else if (k === "cluster") {
       this.spawnFlyover("jet_strike", x, y, delay * 1.3, "#ffab91", undefined, "CBU-97 Cluster Drop");
-    } else if (k === "tomahawk") {
-      this.spawnMissile(x, y, delay, "#e0e0e0", "TOMAHAWK INBOUND");
     } else if (k === "gunship") {
       // 0.46: no C-130 delivers it: the gunship itself flies in from the nearest map edge and joins its orbit
       // at the point facing that edge.
@@ -2655,12 +2647,6 @@ export class Sim {
             if (i % 4 === 0) this.blasts.push({ x: bx, y: by, r: C.CLUSTER_SPLASH + 0.5, t: this.time, color: "#ffab91" });
           }
           this.damageTerrain(p.x, p.y, C.CLUSTER_RADIUS * 0.7, 30);
-        } else if (p.kind === "tomahawk") {
-          this.areaDamage(p.x, p.y, C.TOMAHAWK_RADIUS, 1e6, true);
-          this.damageTerrain(p.x, p.y, C.TOMAHAWK_RADIUS, 255);
-          this.igniteTries(p.x, p.y, C.TOMAHAWK_RADIUS * 1.5, C.BLAST_IGNITE_N, "blast", p.strike ?? -1); // 0.70
-          this.hurtWalls(p.x, p.y, C.TOMAHAWK_RADIUS, 6000);
-          this.blasts.push({ x: p.x, y: p.y, r: C.TOMAHAWK_RADIUS + 2, t: this.time, color: "#ffffff" });
         } else if (p.kind === "moab") {
           this.areaDamage(p.x, p.y, C.MOAB_RADIUS, 1e6, true);
           this.damageTerrain(p.x, p.y, C.MOAB_RADIUS, 220);
@@ -6436,7 +6422,6 @@ export class Sim {
       for (let i = 0; i <= n; i++) { const f = i / n; if (this.strikeBlocked(x + (x2 - x) * f, y + (y2 - y) * f, C.AIRSTRIKE_RADIUS, true)) return say(true); }
       return null;
     }
-    if (k === "tomahawk") return this.strikeBlocked(x, y, C.TOMAHAWK_RADIUS, true) ? say(true) : null;
     if (k === "firebomb") { // 0.69 Napalm strip
       const l = hyp(x2 - x, y2 - y), n = Math.max(1, Math.round(l / 3));
       for (let i = 0; i <= n; i++) { const f = i / n; if (this.strikeBlocked(x + (x2 - x) * f, y + (y2 - y) * f, C.NAPALM_W / 2)) return say(false); }

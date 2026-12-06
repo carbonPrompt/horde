@@ -143,16 +143,6 @@ export const AIRFRAMES: Record<string, Airframe> = {
       M("w", [[6.3, -0.2], [6.0, -0.55], [4.6, -0.6], [4.4, -0.2]]),
     ],
   },
-  tomahawk: { // Tomahawk cruise missile: 5.6 m, 0.52 m body, 2.7 m pop-out wings
-    res: 0.13, len: 5.6, alt: 1.5, pal: PAL.missile, minPx: 16,
-    shapes: [
-      M("h", [[0.1, -0.2], [-0.1, -1.33], [-0.45, -1.33], [-0.4, -0.2]]),
-      M("h", [[-2.2, -0.2], [-2.6, -0.7], [-2.8, -0.7], [-2.8, -0.2]]),
-      M("h", [[2.8, 0], [2.6, -0.2], [2.2, -0.26], [-2.65, -0.26], [-2.8, -0.2]]),
-      R("d", 2.55, -0.1, 2.8, 0.1),
-    ],
-    glow: [[-2.9, 0]],
-  },
   // --- 0.32: munitions, real dimensions; minPx keeps them readable (a 155 mm shell is under a meter long) ---
   shell: { // 155 mm high-explosive shell (also stands in for naval rounds): 0.9 m, ogive nose, yellow band, copper driving band
     res: 0.02, len: 0.9, alt: 0, pal: PAL.shell, minPx: 12,

@@ -4,10 +4,13 @@ import { QUICK_SLOTS } from "./keymap";
 export { QUICK_SLOTS };
 export type Slots = (string | null)[];
 
+/** 0.75: a slot that held a folded tool holds the one that took it over (the Fuel Tank is now Fire Charge's). */
+const RENAMED: Record<string, string> = { depot: "firecharge" };
 /** Any saved value to exactly QUICK_SLOTS slots (an older, longer bar keeps its first ones); non-strings and tools the game does not know become empty. */
 export function cleanQuickbar(v: unknown, known: (t: string) => boolean): Slots {
-  const a = Array.isArray(v) ? v : [];
-  return Array.from({ length: QUICK_SLOTS }, (_, i) => (typeof a[i] === "string" && known(a[i]) ? a[i] : null));
+  const a = (Array.isArray(v) ? v : []).map(x => (typeof x === "string" && RENAMED[x] ? RENAMED[x] : x));
+  const out = Array.from({ length: QUICK_SLOTS }, (_, i) => (typeof a[i] === "string" && known(a[i]) ? a[i] as string : null));
+  return out.map((x, i) => (x !== null && out.indexOf(x) < i ? null : x)); // no duplicates (Fuel Tank and Fire Charge both there)
 }
 /** Put t in slot i; if it already sat in another slot, that one empties (no duplicates). */
 export function setSlot(s: Slots, i: number, t: string): Slots {

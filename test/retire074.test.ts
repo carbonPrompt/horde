@@ -12,7 +12,8 @@ test("0.74: Barrage, Armory and Precinct are gone from the menus, keys unchanged
   for (const gone of ["barrage", "police", "militia"]) expect(all).not.toContain(gone);
   for (const p of ["grid", "wasd"] as const) {
     const b = presetDefaults(p);
-    for (const [id, key] of Object.entries(KEYS_073[p])) expect([id, b[id]]).toEqual([id, key]);
+    const moved075 = new Set(["build.tomahawk", "build.depot", "build.firecharge", "build.fireengine", "build.maffs", "build.bucket"]); // 0.75 moved or retired these on purpose
+    for (const [id, key] of Object.entries(KEYS_073[p])) if (!moved075.has(id)) expect([id, b[id]]).toEqual([id, key]);
     for (const id of Object.keys(b)) expect(/build\.(barrage|police|militia)$/.test(id)).toBe(false);
   }
 });
@@ -34,7 +35,7 @@ test("0.74: records and stats show retired names", () => {
   expect(C.RETIRED_UNITS.police).toBe("Police");
   expect(C.RETIRED_UNITS.militia).toBe("Militia");
   expect(C.STRIKE_NAMES.barrage).toBe("Artillery Barrage");
-  expect(C.RETIRED_NAMES).toEqual({ barrage: "Artillery Barrage", militia: "Armory", police: "Precinct" });
+  expect(C.RETIRED_NAMES).toEqual({ barrage: "Artillery Barrage", militia: "Armory", police: "Precinct", tomahawk: "Tomahawk" }); // 0.75: + tomahawk
   expect((C.ABILITIES as Record<string, unknown>).barrage).toBeUndefined();
   expect((C.SUPPORTS as Record<string, unknown>).police).toBeUndefined();
   expect((C.UNITS as Record<string, unknown>).militia).toBeUndefined();

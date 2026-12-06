@@ -735,10 +735,10 @@ test("arsenal: tank, Howitzer, Apache and Reaper fight; strike orders reach acro
   for (const u of [tank, himars, apache, reaper]) expect(u.kills).toBeGreaterThan(0);
 }, 120000);
 
-test("A-10, cluster, Tomahawk and AC-130 strikes", () => withWarning45(() => {
+test("A-10, cluster and AC-130 strikes", () => withWarning45(() => { // (0.75: the Tomahawk retired)
   const s = new Sim(42, { budget: 400_000_000 });
   s.setZone(zoneAroundCenter(s));
-  for (const k of ["a10", "cluster", "tomahawk", "gunship"] as C.AbilityKind[]) expect(s.buyAbility(k)).toBeNull();
+  for (const k of ["a10", "cluster", "gunship"] as C.AbilityKind[]) expect(s.buyAbility(k)).toBeNull();
   s.startBattle();
   while (!s.outbreak) s.step();
   s.dev.waves = false;
@@ -749,11 +749,6 @@ test("A-10, cluster, Tomahawk and AC-130 strikes", () => withWarning45(() => {
   k = s.kills; pack(60, 300);
   expect(s.useAbility("cluster", 60, 300)).toBeNull();
   for (let i = 0; i < 20 * 5; i++) s.step(); expect(s.kills - k).toBeGreaterThan(60);
-  const bld = s.map.tile.findIndex((t, i) => t === BUILDING && (i % s.w) > 400 && !s.inZone[i]);
-  const bx = bld % s.w, by = (bld / s.w) | 0;
-  expect(s.useAbility("tomahawk", bx + 0.5, by + 0.5)).toBeNull();
-  for (let i = 0; i < 20 * 11; i++) s.step();
-  expect(s.damage[bld] > 0 || s.rubble[bld] > 0).toBe(true);
   k = s.kills; pack(400, 60);
   expect(s.useAbility("gunship", 400, 60)).toBeNull();
   for (let i = 0; i < 20 * 8; i++) s.step();
@@ -1709,11 +1704,11 @@ test("0.38: precise strikes are refused near the zone; the nuke and MOAB are all
   s.dev.waves = false;
   s.startBattle();
   const cx = s.w / 2, cy = s.h / 4;
-  for (const k of ["airstrike", "firebomb", "cluster", "tomahawk", "moab", "nuke"] as const) s.charges[k] = 1;
+  for (const k of ["airstrike", "firebomb", "cluster", "moab", "nuke"] as const) s.charges[k] = 1;
   expect(s.useAbility("airstrike", cx, cy, cx + 6, cy)).toContain("Too close");
   expect(s.useAbility("firebomb", cx + 30 + 4, cy, cx + 30 + 12, cy)).toContain("Too close"); // just outside the wall
-  expect(s.useAbility("tomahawk", cx + 30 + 12, cy)).toContain("Too close"); // 24 m out: inside the 30 m big-bomb band
-  expect(s.charges.airstrike + s.charges.firebomb + s.charges.tomahawk).toBe(3); // refused strikes cost nothing
+  expect(s.useAbility("airstrike", cx + 30 + 12, cy - 4, cx + 30 + 12, cy + 4)).toContain("Too close"); // 24 m out: inside the 30 m big-bomb band (0.75: was the Tomahawk)
+  expect(s.charges.airstrike + s.charges.firebomb).toBe(2); // refused strikes cost nothing
   // far away is fine
   expect(s.useAbility("cluster", 40, s.h - 40)).toBeNull(); // (0.74: was the barrage)
   // the outside controller's weapons go anywhere

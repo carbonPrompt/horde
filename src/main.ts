@@ -92,7 +92,7 @@ function cardActionId(b: HTMLElement): string {
 function presetKeys() { return save.settings.keyPreset === "wasd" ? save.settings.keys : save.settings.keysGrid; }
 const perf = new Perf();
 
-type Tool = "pan" | "order" | "zone" | "gate" | C.UnitKind | C.SupportKind | "remove" | C.AbilityKind | "c4" | "depot" | "firecharge";
+type Tool = "pan" | "order" | "zone" | "gate" | C.UnitKind | C.SupportKind | "remove" | C.AbilityKind | "c4" | "firecharge"; // 0.75: the Fuel Tank tool folded into Fire Charge
 const ABILITY_KINDS = Object.keys(C.ABILITIES) as C.AbilityKind[];
 const isAbility = (t: Tool): t is C.AbilityKind => t in C.ABILITIES;
 const isSupport = (t: Tool): t is C.SupportKind => t in C.SUPPORTS;
@@ -1034,14 +1034,13 @@ function setTool(t: Tool) {
     pan: "Right-drag to move the map, wheel to zoom. Click a unit to select it (drag a box for several): right-click sends mobile units or an AC-130, {key:order.target} changes what it shoots first, {key:order.remove} or Delete removes it (an AC-130 goes home).",
     order: "Unit control: select units with Move/Aim (click or drag a box), then right-click where to send them. {key:order.amove} attack-move, {key:order.patrol} patrol, {key:order.escort} escort, {key:order.stop} stop, {key:order.standby} stand by.",
     moab: C.ABILITIES.moab.hint, nuke: C.ABILITIES.nuke.hint,
-    a10: C.ABILITIES.a10.hint, cluster: C.ABILITIES.cluster.hint, tomahawk: C.ABILITIES.tomahawk.hint, gunship: C.ABILITIES.gunship.hint,
+    a10: C.ABILITIES.a10.hint, cluster: C.ABILITIES.cluster.hint, gunship: C.ABILITIES.gunship.hint,
     tank: "Click a street. An M1 Abrams: machine gun plus a 120 mm main gun, 3,000 HP armor. Patrols, kites, drives home to rearm. Takes strike orders (Order tool).",
     apache: "Click anywhere inside your safe zone. An AH-64 flies over everything, hunting infected near its post with a 30 mm gun and rockets. Takes strike orders (Order tool) anywhere.",
     reaper: "Click anywhere inside your safe zone. An MQ-9 drone loiters over a wide area firing Hellfires at the densest packs. Takes strike orders (Order tool) anywhere.",
     howitzer: "Click a street or park inside your zone. Howitzers shell the thickest crowds far away, slowly. Can't hit anything close.",
     fireengine: `Click a street inside your safe zone or within ${C.FIRE_ENGINE_LEASH_M} m of it (fire crews won't drive into the horde). It puts out every fire within ${C.ENGINE_RANGE_M} m on its own, the zone first; select it and use {key:order.wet} to soak an area ahead of a fire.`,
     apc: "Click a street, even outside the zone. The APC guards that spot; low on ammo it parks at the wall, clear of the gates, until an engineer brings a crate.",
-    depot: "Click a fuel depot (orange) to set it off: a huge blast that kills everyone near it, civilians too.",
     gunboat: "Click the river. The gunboat patrols the water near where you put it and shoots crowds by the banks. Infected can't reach it.",
     zone: "Click corners of your safe zone. Click the first corner (or press Enter) to close it. Esc cancels.",
     gate: "Click a crossing to switch gate (blue: civilians get in, weaker) / wall (white: nobody gets in, stronger). In battle you can still close gates.",
@@ -1054,7 +1053,7 @@ function setTool(t: Tool) {
     supply: C.SUPPORTS.supply.hint, command: C.SUPPORTS.command.hint,
     para: C.ABILITIES.para.hint, airstrike: C.ABILITIES.airstrike.hint, firebomb: C.ABILITIES.firebomb.hint, maffs: C.ABILITIES.maffs.hint, bucket: C.ABILITIES.bucket.hint,
     supply_drop: C.ABILITIES.supply_drop.hint,
-    firecharge: "Click a street, park or bridge to plant a fire charge, click again to remove it (planning). Battle: click a planted charge to light it: a 16 m pool of fire burning 45 s. Infected walk in and burn; people go around.",
+    firecharge: "Click a street, park or bridge to plant a fire charge, click again to remove it (planning). Battle: click a planted charge to light it (a 16 m pool of fire burning 45 s), or click an orange fuel tank to set it off. Infected walk in and burn; people go around.",
     c4: "Click a bridge or a building to plant a charge, click again to remove it. Battle: click a charged one to blow it. A building drops into rubble that slows everyone: block a road or clear a sight line.",
   };
   const ht = withKeys(hints[t]); $("hint").textContent = ht; $("hint").title = ht; // 0.63: keys follow the live layout // one line in the footer; the full text on hover
@@ -1135,12 +1134,6 @@ function click(cx: number, cy: number) {
       break;
     }
     case "remove": if (!sim.removeAt(x, y)) say("No unit or support building there (or removing a Budget Office would exceed your budget)."); break;
-    case "depot": {
-      if (planning) { say("Fuel depots go off during the battle. Plan around them."); break; }
-      const e = sim.blowDepot(x, y);
-      if (e) say(e); else { say("Boom."); log("info", "depot-blown", { x, y, t: +sim.time.toFixed(1) }); }
-      break;
-    }
     case "garrison": case "mortar": case "howitzer": case "apc": case "gunboat": case "battleship": case "tank": case "apache": case "reaper": case "fireengine": {
       const placedTip = () => { tip("targeting"); if (tool === "apc" || tool === "tank" || tool === "gunboat") tip("mobile"); }; // 0.41
       if (!planning && tool === "garrison") { const e = sim.placeTroopsAt(tool, x, y); if (e) say(e); else { placedTip(); say(`${C.UNITS[tool].name}: Black Hawk inbound (${C.UNITS[tool].deploy} s)${sim.map.tile[sim.idx(x, y)] === BUILDING ? ", fortifying that roof" : ""}.`, 2500); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); } break; } // 0.50 review I6 (0.65: by Black Hawk to the spot)
@@ -1152,10 +1145,16 @@ function click(cx: number, cy: number) {
       else if (!planning) { say(`${C.SUPPORTS[tool].name} deploying (${C.SUPPORTS[tool].deploy} s).`, 2000); log("info", "bought-in-battle", { kind: tool, x, y, left: sim.remaining() }); }
       break;
     }
-    case "firecharge": { // 0.69: plant (or remove while planning), then light in battle
+    case "firecharge": { // 0.69: plant (or remove while planning), then light in battle (0.75: and set off a fuel tank)
       const at = sim.fireChAt(x, y);
+      if (!planning && at < 0 && sim.depotAt(x, y) >= 0) {
+        const e = sim.blowDepot(x, y);
+        if (e) say(e); else { say("Fuel tank set off."); log("info", "depot-blown", { x, y, t: +sim.time.toFixed(1) }); }
+        break;
+      }
       const e = planning || at < 0 ? sim.toggleFireCharge(x, y) : sim.lightFireCharge(x, y);
-      if (e) say(e);
+      if (e && planning && at < 0 && sim.depotAt(x, y) >= 0) say("Fuel tanks go off during the battle: click one with Fire Charge then.");
+      else if (e) say(e);
       else if (planning) say(at >= 0 ? "Fire charge removed." : "Fire charge planted. Light it during the battle.", 2500);
       else if (at < 0) say("Fire charge planted. Click it again to light it.", 3000);
       else { say("Fire charge lit."); log("info", "firecharge-lit", { x, y, t: +sim.time.toFixed(1) }); }
@@ -1177,7 +1176,7 @@ function click(cx: number, cy: number) {
       if (e) say(e); else if (!planning) { say("Bridge down!"); log("info", "bridge-blown", { x, y, t: +sim.time.toFixed(1) }); }
       break;
     }
-    case "airstrike": case "firebomb": case "para": case "supply_drop": case "moab": case "nuke": case "a10": case "cluster": case "tomahawk": case "gunship": case "maffs": case "bucket": {
+    case "airstrike": case "firebomb": case "para": case "supply_drop": case "moab": case "nuke": case "a10": case "cluster": case "gunship": case "maffs": case "bucket": {
       if (planning) { say("Buy abilities with their buttons now; aim them during the battle."); break; }
       const zs = tool === "nuke" || tool === "moab" ? sim.zoneHitShare(tool, cx, cy) : 0; // 0.38: the outside controller can hit the zone, with a warning
       if ((tool === "nuke" || (tool === "moab" && zs > 0)) && (!nukeArm || Math.hypot(nukeArm[0] - cx, nukeArm[1] - cy) > 4)) {
@@ -1566,8 +1565,7 @@ function refreshUi() {
   });
   document.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b => {
     const t = b.dataset.tool as Tool;
-    if (t === "depot") b.disabled = sim.phase !== "battle" || sim.depots.every(d => d.used);
-    else if (t === "c4" || t === "firecharge") b.disabled = sim.phase === "over";
+    if (t === "c4" || t === "firecharge") b.disabled = sim.phase === "over";
     else if (isAbility(t)) b.disabled = sim.phase === "over";
     else if (t === "remove") b.disabled = sim.phase === "over";
     else if (t !== "pan" && t !== "gate") b.disabled = sim.phase === "over";
@@ -1579,10 +1577,9 @@ function refreshUi() {
     if (lock) { b.disabled = true; const sm = b.querySelector("small"); if (sm) sm.textContent = `${(P.UNLOCK_XP[t] / 1000).toFixed(1)}k XP`; b.title = `Unlocks at ${P.UNLOCK_XP[t].toLocaleString()} XP`; }
     else if (b.title.startsWith("Unlocks at")) b.title = "";
   });
-  $("n-depot").textContent = `×${sim.depots.filter(d => !d.used).length}`;
   renderBuild(); // 0.51: prices, charges, locks
   renderQuickbar(); // 0.54
-  { const live = [...sim.fireCh].filter(c => !sim.fireChLit.has(c)).length; $("n-firecharge").textContent = `${C.money(C.FIRE_CHARGE_COST)}${live ? ` ×${live}` : ""}`; } // 0.69
+  $("n-firecharge").textContent = C.money(C.FIRE_CHARGE_COST); // 0.69 (0.75: the cost only; no count, Fire Charge has no limit)
   $("n-c4").textContent = `${C.money(C.C4_COST)}${sim.c4.size - sim.blown.size ? ` ×${sim.c4.size - sim.blown.size}` : ""}`;
 }
 
@@ -1784,10 +1781,10 @@ function draw(now: number) {
       ctx.beginPath(); ctx.moveTo(px, py - r); ctx.lineTo(px + r, py + r * 0.8); ctx.lineTo(px - r, py + r * 0.8); ctx.closePath(); ctx.fill(); ctx.stroke();
     }
     const hov = hover && Math.abs(hover[0] - d.x - 0.5) < 2.5 && Math.abs(hover[1] - d.y - 0.5) < 2.5;
-    if (hov || tool === "depot") {
+    if (hov || tool === "firecharge") {
       ctx.strokeStyle = "rgba(255,109,0,0.8)"; ctx.setLineDash([5, 4]);
       ctx.beginPath(); ctx.arc(px, py, C.DEPOT_RADIUS * s, 0, 7); ctx.stroke(); ctx.setLineDash([]);
-      if (hov) label("Fuel depot: set it off during the battle", px + r + 6, py);
+      if (hov) label("Fuel tank: Fire Charge sets it off during the battle", px + r + 6, py);
     }
   }
 
@@ -1888,8 +1885,8 @@ function draw(now: number) {
       ctx.globalAlpha = 0.45; ctx.beginPath(); ctx.moveTo(cam.x + p.x * s, cam.y + p.y * s); ctx.lineTo(cam.x + p.x2 * s, cam.y + p.y2 * s); ctx.stroke();
       ctx.globalAlpha = 1; ctx.lineCap = "butt";
       label(`A-10 ${left.toFixed(1)}s`, cam.x + p.x * s + 8, cam.y + p.y * s - 8);
-    } else if (p.kind === "moab" || p.kind === "nuke" || p.kind === "cluster" || p.kind === "tomahawk" || p.kind === "gunship") {
-      const rad = p.kind === "moab" ? C.MOAB_RADIUS : p.kind === "cluster" ? C.CLUSTER_RADIUS : p.kind === "tomahawk" ? C.TOMAHAWK_RADIUS : p.kind === "gunship" ? C.GUNSHIP_RADIUS : C.NUKE_RADIUS;
+    } else if (p.kind === "moab" || p.kind === "nuke" || p.kind === "cluster" || p.kind === "gunship") {
+      const rad = p.kind === "moab" ? C.MOAB_RADIUS : p.kind === "cluster" ? C.CLUSTER_RADIUS : p.kind === "gunship" ? C.GUNSHIP_RADIUS : C.NUKE_RADIUS;
       ctx.strokeStyle = C.ABILITIES[p.kind].color; ctx.lineWidth = p.kind === "nuke" ? 4 : 2; ctx.setLineDash([6, 4]);
       ctx.globalAlpha = 0.5 + 0.5 * blink; ctx.beginPath(); ctx.arc(cam.x + p.x * s, cam.y + p.y * s, rad * s, 0, 7); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
       label(`${C.ABILITIES[p.kind].name.toUpperCase()} ${left.toFixed(1)}s`, cam.x + p.x * s + 8, cam.y + p.y * s - 8);
@@ -2152,7 +2149,7 @@ function draw(now: number) {
     const zoneShare = tool === "nuke" || tool === "moab" ? sim.zoneHitShare(tool, hx, hy) : 0;
     const col = refused || zoneShare > 0 ? "#ff4444" : C.ABILITIES[tool].color;
     ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
-    if (refused) label(`NO-FIRE: within ${tool === "airstrike" || tool === "tomahawk" ? C.NOFIRE_BIG_M : C.NOFIRE_M} m of your people`, cam.x + hx * s + 12, cam.y + hy * s + 18);
+    if (refused) label(`NO-FIRE: within ${tool === "airstrike" ? C.NOFIRE_BIG_M : C.NOFIRE_M} m of your people`, cam.x + hx * s + 12, cam.y + hy * s + 18);
     if (zoneShare > 0) {
       const R = tool === "nuke" ? C.NUKE_RADIUS : C.MOAB_RADIUS;
       ctx.fillStyle = "rgba(255,60,60,0.14)"; ctx.beginPath(); ctx.arc(cam.x + hx * s, cam.y + hy * s, R * s, 0, 7); ctx.fill();
@@ -2163,7 +2160,7 @@ function draw(now: number) {
       ctx.beginPath(); ctx.moveTo(cam.x + strikeStart[0] * s, cam.y + strikeStart[1] * s); ctx.lineTo(cam.x + ex * s, cam.y + ey * s); ctx.stroke();
       ctx.globalAlpha = 1; ctx.lineCap = "butt";
     } else {
-      const R = tool === "firebomb" ? C.NAPALM_W / 2 : tool === "para" ? C.UNITS.para.range : tool === "supply_drop" ? C.SUPPLY_DROP_RADIUS : tool === "moab" ? C.MOAB_RADIUS : tool === "nuke" ? C.NUKE_RADIUS : tool === "cluster" ? C.CLUSTER_RADIUS : tool === "tomahawk" ? C.TOMAHAWK_RADIUS : tool === "gunship" ? C.GUNSHIP_RADIUS : tool === "a10" ? C.A10_WIDTH : C.AIRSTRIKE_RADIUS;
+      const R = tool === "firebomb" ? C.NAPALM_W / 2 : tool === "para" ? C.UNITS.para.range : tool === "supply_drop" ? C.SUPPLY_DROP_RADIUS : tool === "moab" ? C.MOAB_RADIUS : tool === "nuke" ? C.NUKE_RADIUS : tool === "cluster" ? C.CLUSTER_RADIUS : tool === "gunship" ? C.GUNSHIP_RADIUS : tool === "a10" ? C.A10_WIDTH : C.AIRSTRIKE_RADIUS;
       ctx.beginPath(); ctx.arc(cam.x + hx * s, cam.y + hy * s, R * s, 0, 7); ctx.stroke();
     }
     ctx.setLineDash([]);
@@ -3026,7 +3023,6 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       nuke: "Tactical Nuclear Warhead (Missile)",
       a10: "A-10C Thunderbolt II (GAU-8 30 mm)",
       cluster: "Strike Jet (CBU-97, 50 Bomblets)",
-      tomahawk: "Destroyer (BGM-109 Tomahawk)",
       gunship: "AC-130U (25 mm, 40 mm, 105 mm; 40 s Orbit)",
       maffs: "C-130H with MAFFS II (3,000 gal water)",
       bucket: "UH-60 Black Hawk with Bambi Bucket (660 gal)",
@@ -3040,7 +3036,6 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       nuke: "Total (160 m Erased, 130 m Fallout 90 s, -500 XP)",
       a10: "Light (Narrow 30 mm Path)",
       cluster: "Light (Shreds Crowds Across 64 m)",
-      tomahawk: "Total (Destroys One Spot, 14 m)",
       gunship: "Medium (Infected Only, 60 m Orbit)",
       maffs: "None (Water: puts out ground fire, knocks building fire down)",
       bucket: "None (Water, refilled at the nearest water or the edge of town)",
@@ -3058,13 +3053,12 @@ function toolInfoHtml(t: string): { html: string; accent: string } | null {
       spec.color
     );
   }
-  if (t === "zone" || t === "gate" || t === "c4" || t === "firecharge" || t === "depot" || t === "remove" || t === "pan" || t === "order" || t === "heatmap" || t === "closegates" || t === "clear") {
+  if (t === "zone" || t === "gate" || t === "c4" || t === "firecharge" || t === "remove" || t === "pan" || t === "order" || t === "heatmap" || t === "closegates" || t === "clear") {
     const meta: Record<string, [string, string, string, string, SpriteKey]> = {
       zone: ["Safe Zone Perimeter", `${C.money(C.ZONE_BASE_COST)} base`, "Engineering · Quarantine Perimeter", "Click polygon corners around city blocks, then click the first corner (or press Enter) to close. Road crossings become guarded Gates; interior buildings can host Support Facilities.", "zone"],
       gate: ["Gate / Wall Toggle [{key:tool.gate}]", `${sim.gateMaxHp()} / ${sim.wallMaxHp()} HP`, "Fortification · Access Control", "Gates (blue, 3,000 HP) let fleeing civilians enter while blocking infected. Walls (white, 8,000 HP) block everyone and withstand 2.6x more punishment. Close gates once civilians are inside.", "gate"],
       c4: ["Bridge Demolition Charge", `${C.money(C.C4_COST)}`, "Combat Engineering · River Denial", "Plant charges on river bridges or buildings during planning or battle, then detonate during battle. A bridge drops into the river (Swimmer mutants still swim across). A building comes down in a controlled demolition: rubble fills its footprint and spills into the street, slowing everyone. Block a road or clear a sight line. Not on safe zone buildings or roofs you hold.", "c4"],
-      firecharge: ["Fire Charge", `${C.money(C.FIRE_CHARGE_COST)}`, "Combat Engineering · Area Denial", "Plant on a street, park or bridge while planning (or in battle), then click it in battle to light it: a 16 m pool of fire that burns about 45 s. Infected walk into it and burn; people feel the heat, back off and go around. Set a line of them across an approach and light it when the horde arrives. Not inside your safe zone. Removable with a refund while planning.", "firecharge"],
-      depot: ["Fuel Depot Detonation", `${sim.depots.filter(d => !d.used).length} remaining`, "Environmental Hazard · Massive Blast", "Pre-existing industrial fuel tanks (orange triangles). Click during battle for a 22 m explosion (5,000 dmg) that levels adjacent buildings into rubble and ignites fires.", "depot"],
+      firecharge: ["Fire Charge", `${C.money(C.FIRE_CHARGE_COST)}`, "Combat Engineering · Area Denial", `Plant on a street, park or bridge while planning (or in battle), then click it in battle to light it: a 16 m pool of fire that burns about 45 s. Infected walk into it and burn; people feel the heat, back off and go around. Set a line of them across an approach and light it when the horde arrives. Not inside your safe zone. Removable with a refund while planning.<br><br><b>Fuel tanks</b> (the orange triangles: gas stations, fuel and gas storage): click one in battle for a ${C.DEPOT_RADIUS * 2 * C.CELL_M} m blast (5,000 dmg) that levels nearby buildings into rubble and starts fires. Free.`, "firecharge"],
       remove: ["Remove / Helicopter Extraction", "100% Refund", "Logistics · Redeployment", "In Planning, removes a unit or support building immediately for a full refund. In Battle, dispatches an extraction helicopter (1.5x deploy time; Troops 10 s) to pull the unit out and refund its cost.", "remove"],
       order: ["Unit Orders", "Free", "Command & Control", "Select mobile units with Move/Aim (click, Shift-click or drag a box). Right-click: move (straight there, shooting on the way). {key:order.amove}: attack-move. {key:order.patrol}: patrol. {key:order.escort}: escort a person and their family. {key:order.stop}: stop. {key:order.standby}: stand by (hold fire). Shift queues orders.", "order"],
       pan: ["Move/Aim: Select & Command", "Click / Drag", "Command & Control", "Right-drag to pan, wheel to zoom. Click a unit or building to select it, drag a box to select mobile units. Right-click sends selected units ({key:order.amove} attack-move, {key:order.patrol} patrol, {key:order.escort} escort, {key:order.stop} stop, {key:order.standby} stand by; Shift queues) or a selected AC-130. T cycles target priority (Nearest, Wall Biters, Infected Chasing Civilians); Delete removes it (full refund in Planning, extraction in Battle).", "pan"],

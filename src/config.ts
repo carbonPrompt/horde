@@ -289,7 +289,7 @@ export let GATE_OPEN_S = 3; // 0.30.1: seconds for a wall section to open into a
 /** 0.72: units taken out of the game: old saves and records still name them. */
 export const RETIRED_UNITS: Record<string, string> = { sniper: "Sniper", turret: "Turret", himars: "HIMARS", police: "Police", militia: "Militia" }; // 0.74: police, militia
 /** 0.74: abilities and support buildings taken out of the game, by id (old plans and records still name them). */
-export const RETIRED_NAMES: Record<string, string> = { barrage: "Artillery Barrage", militia: "Armory", police: "Precinct" };
+export const RETIRED_NAMES: Record<string, string> = { barrage: "Artillery Barrage", militia: "Armory", police: "Precinct", tomahawk: "Tomahawk" }; // 0.75: tomahawk
 /** 0.74: the retired buildings and strikes an old saved plan still holds, by name (each named once, in plan order). */
 export function retiredPlanItems(supports: [string, number, number][], abilities: Record<string, number> | undefined): string[] {
   const out: string[] = [];
@@ -560,7 +560,7 @@ export function cityGunProfile(cityId?: string): CityGunProfile {
   return { country: "US", avgHousehold: 2.5, armedRate: CIV_ARMED_BASE, cityFactor: 1.0, mix: US_MIX, militiaFactor: 1.0 };
 }
 
-export const VERSION = "0.74.0";
+export const VERSION = "0.75.0";
 
 /** The campaign: fixed cities that unlock in order (a medal on one opens the next). */
 export interface CityDef { id: string; name: string; seed: number; budget: number; waveMul: number; sites: number; speedMul: number; blurb: string; real?: boolean; trial?: string; recipe?: CityRecipe; clearXp?: number; intro?: string[]; areas?: AreaDef[]; realArea?: string } // 0.36: areas = a real city's battle areas; realArea = this def is one area ("<city>/<area>") // 0.35: recipe = designed campaign map; clearXp = one-time bonus for the first medal; intro = lines shown the first time // trial: hardware this city lends you before you unlock it
@@ -681,7 +681,7 @@ export function dailyChallengeFor(dateStr = todayDateStr()): { date: string; cit
 }
 
 /** Battle abilities: bought with budget while planning (each purchase is one use), fired during the battle. */
-export type AbilityKind = "airstrike" | "firebomb" | "para" | "supply_drop" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket";
+export type AbilityKind = "airstrike" | "firebomb" | "para" | "supply_drop" | "moab" | "nuke" | "a10" | "cluster" | "gunship" | "maffs" | "bucket"; // 0.75: tomahawk retired
 export interface AbilitySpec { name: string; cost: number; max: number; delay: number; color: string; hint: string } // max: available per battle (real-world stockpiles)
 export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
   airstrike: { name: "Airstrike", cost: 1_200_000, max: 12, delay: 3, color: "#ff5252",
@@ -702,8 +702,6 @@ export const ABILITIES: Record<AbilityKind, AbilitySpec> = {
     hint: "Click where the run starts, then where it ends. An A-10 Thunderbolt II rakes the line with its 30 mm GAU-8 cannon 3 s later: a narrow, deadly path that barely scratches buildings. Hurts civilians on the line." },
   cluster: { name: "Cluster Bomb", cost: 1_100_000, max: 8, delay: 4, color: "#ffab91",
     hint: "Click a spot. A strike jet releases a CBU-97 that scatters 50 bomblets over a 64 m circle 4 s later. Shreds crowds, light on buildings. Hurts civilians too." },
-  tomahawk: { name: "Tomahawk", cost: 2_000_000, max: 8, delay: 10, color: "#e0e0e0",
-    hint: "Click a spot. A Tomahawk cruise missile from a destroyer offshore hits it 10 s later: a precise 14 m blast that destroys whatever is there, building included." },
   gunship: { name: "AC-130 Gunship", cost: 1_600_000, max: 3, delay: 5, color: "#ce93d8",
     hint: "Click a spot. An AC-130 flies in from the nearest edge and circles it 40 s at a time (it leaves to refuel and comes back, all battle) with a 25 mm Gatling, 40 mm Bofors and 105 mm howitzer, firing only at infected. Select it with Move/Aim: right-click sends it somewhere new, Delete sends it home (cancel before it arrives to get the charge back)." },
   nuke: { name: "Tactical Nuke", cost: 28_000_000, max: 2, delay: 15, color: "#76ff03",
@@ -714,7 +712,6 @@ export let NUKE_RADIUS = 80, FALLOUT_RADIUS = 65, FALLOUT_S = 90, FALLOUT_DPS = 
 export let NUKE_XP_PENALTY = 500;
 export let A10_WIDTH = 1.6, A10_DMG = 3000, A10_LEN = 80;
 export let CLUSTER_RADIUS = 16, CLUSTER_BOMBLETS = 50, CLUSTER_SPLASH = 1.6, CLUSTER_DMG = 900;
-export let TOMAHAWK_RADIUS = 7;
 export let PARA_LIVE_MAX = 6; // 0.32: paratrooper squads on the ground (or inbound) at once
 export let GUNSHIP_RADIUS = 30, GUNSHIP_S = 40, GUNSHIP_HOW_DMG = 2200, GUNSHIP_HOW_EVERY = 3, GUNSHIP_HOW_SPLASH = 4;
 // 0.46: AC-130U guns. 25 mm GAU-12 Gatling on stragglers, 40 mm L/60 Bofors on small groups, 105 mm (above) on packs
@@ -780,8 +777,8 @@ export let BUCKET_R = 3, BUCKET_PICK_R = 15, BUCKET_STATION_S = 150, BUCKET_SPEE
  *  emplacement only after FIRE_VEH_DELAY_S in fire, then FIRE_VEH_HP_PER_S of its hp a second. */
 export let FIRE_SOLDIER_DPS = 40, FIRE_VEH_DELAY_S = 4, FIRE_VEH_HP_PER_S = 0.03;
 /** 0.70: weapons that start fires. The nuke lights NUKE_IGNITE_IN of the fuel inside its blast and a ring out to
- *  NUKE_IGNITE_R_MUL x its radius (NUKE_IGNITE_RING at the blast edge, falling to 0); the MOAB and Tomahawk make
- *  BLAST_IGNITE_N tries (the MOAB 4x); a bomb, shell, bomblet or 30 mm burst starts one with chance *_P on fuel. */
+ *  NUKE_IGNITE_R_MUL x its radius (NUKE_IGNITE_RING at the blast edge, falling to 0); the MOAB makes 4x
+  *  BLAST_IGNITE_N tries; a bomb, shell, bomblet or 30 mm burst starts one with chance *_P on fuel. */
 export let NUKE_IGNITE_IN = 0.6, NUKE_IGNITE_R_MUL = 1.5, NUKE_IGNITE_RING = 0.35, BLAST_IGNITE_N = 3;
 export let BOMB_IGNITE_P = 0.15, SPARK_SHELL_P = 0.06, SPARK_CLUSTER_P = 0.02, SPARK_A10_P = 0.01;
 export let FIRE_ROUTES_PER_STEP = 3; // 0.69: blocks a step works out a way around active fire for (people who feel its heat ask)
@@ -790,7 +787,7 @@ export let NAPALM_LEN_MAX = 30, NAPALM_W = 5, NAPALM_S = 30;
 /** 0.69 Fire Charge: planted like C4, lit on command: a FIRE_CHARGE_R disc burning FIRE_CHARGE_S. */
 export let FIRE_CHARGE_R = 4, FIRE_CHARGE_S = 45, FIRE_CHARGE_COST = 250_000;
 /** 0.69: strike kinds that aren't abilities, by their display name (stats page, end report). */
-export const STRIKE_NAMES: Record<string, string> = { firecharge: "Fire Charge", barrage: "Artillery Barrage" }; // 0.74: barrage retired (old records)
+export const STRIKE_NAMES: Record<string, string> = { firecharge: "Fire Charge", barrage: "Artillery Barrage", tomahawk: "Tomahawk" }; // 0.74: barrage retired, 0.75: tomahawk (old records)
 export let SUPPLY_DROP_RADIUS = 35; // cells (70 m)
 export let SUPPLY_DROP_WALL_HP = 2500;
 export let SUPPLY_CRATE_S = 45;
@@ -811,7 +808,7 @@ export let DEPOTS = 5, DEPOT_RADIUS = 11;
 // a building holding a rooftop unit or support, or a building touching the zone (protects rooftop positions and the
 // zone's own buildings). The nuke and the MOAB are the outside controller's call: allowed anywhere, with a warning.
 export let NOFIRE_M = 20; // m: artillery units, mortars, firebomb, cluster, AC-130 105 mm
-export let NOFIRE_BIG_M = 30; // m: airstrike bomb runs and Tomahawks (bigger blasts)
+export let NOFIRE_BIG_M = 30; // m: airstrike bomb runs (bigger blasts; 0.75: the Tomahawk retired)
 export let NOFIRE_SCAN_M = 32; // m: how far out the band's distance field is worked out (>= the largest band)
 /** 0.38: armed guards on the wall walk. Not units: part of every standing wall and gate. Posts sit about every
  *  GUARD_SPACING cells along the perimeter, one at each gate; they fire outward only, slower as their wall cell loses
@@ -1305,7 +1302,6 @@ export const TUNABLE: Record<string, [() => number, (v: number) => void]> = {
   CLUSTER_BOMBLETS: [() => CLUSTER_BOMBLETS, v => { CLUSTER_BOMBLETS = v; }],
   CLUSTER_SPLASH: [() => CLUSTER_SPLASH, v => { CLUSTER_SPLASH = v; }],
   CLUSTER_DMG: [() => CLUSTER_DMG, v => { CLUSTER_DMG = v; }],
-  TOMAHAWK_RADIUS: [() => TOMAHAWK_RADIUS, v => { TOMAHAWK_RADIUS = v; }],
   PARA_LIVE_MAX: [() => PARA_LIVE_MAX, v => { PARA_LIVE_MAX = v; }],
   GUNSHIP_RADIUS: [() => GUNSHIP_RADIUS, v => { GUNSHIP_RADIUS = v; }],
   GUNSHIP_S: [() => GUNSHIP_S, v => { GUNSHIP_S = v; }],

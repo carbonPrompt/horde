@@ -5,7 +5,7 @@ export type SpriteKey =
   | "garrison" | "mortar" | "howitzer" | "apc" | "tank" | "gunboat" | "battleship" | "apache" | "reaper"
   | "para" | "fireengine"
   | "evac" | "budget" | "repair" | "radio" | "supply" | "command"
-  | "airstrike" | "firebomb" | "supply_drop" | "moab" | "nuke" | "a10" | "cluster" | "tomahawk" | "gunship" | "maffs" | "bucket" | "order" | "c4" | "depot" | "firecharge"
+  | "airstrike" | "firebomb" | "supply_drop" | "moab" | "nuke" | "a10" | "cluster" | "gunship" | "maffs" | "bucket" | "order" | "c4" | "depot" | "firecharge"
   | "zone" | "gate" | "remove" | "pan" | "heatmap"
   | "helo_uh60" | "helo_ch47" | "c130" | "jet";
 
@@ -451,27 +451,6 @@ const DEFS: Record<SpriteKey, SpriteDef> = {
       "...ooo..ooo..o..",
       "....o....o..ooo.",
       ".............o..",
-      "................",
-    ],
-  },
-  tomahawk: {
-    accent: "#e0e0e0", accentDark: "#616161",
-    grid: [
-      "................",
-      "................",
-      "..........kk....",
-      ".........kAAk...",
-      "........kAAAAk..",
-      ".......kAAAAk...",
-      "......kAAAAk....",
-      "..kk.kAAAAk.....",
-      ".kAAkAAAAk......",
-      "..kAAAAAk.......",
-      "...kAAAk........",
-      "..kokkk.........",
-      ".kook...........",
-      ".kyk............",
-      "..k.............",
       "................",
     ],
   },

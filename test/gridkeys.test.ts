@@ -16,8 +16,8 @@ test("grid defaults follow the design tables", () => {
     "cam.spot1": "f6", "cam.spot2": "f7", "cam.spot3": "f8", "cam.spot4": "f9",
   };
   const items: [string, string][] = [["garrison", "q"], ["apc", "r"], ["tank", "t"], ["mortar", "a"], ["howitzer", "s"], ["gunboat", "f"], ["battleship", "g"],
-    ["apache", "z"], ["reaper", "v"], ["gunship", "b"], ["airstrike", "q"], ["a10", "w"], ["firebomb", "e"], ["cluster", "r"], ["tomahawk", "a"], ["moab", "s"], ["nuke", "d"],
-    ["para", "f"], ["c4", "g"], ["supply_drop", "x"], ["depot", "v"], ["firecharge", "b"], ["evac", "q"], ["command", "w"], ["repair", "e"], ["radio", "r"], ["supply", "t"], ["budget", "a"]];
+    ["apache", "z"], ["reaper", "v"], ["gunship", "b"], ["fireengine", "w"], ["airstrike", "q"], ["a10", "w"], ["firebomb", "e"], ["cluster", "r"], ["bucket", "t"], ["maffs", "a"], ["moab", "s"], ["nuke", "d"],
+    ["para", "f"], ["c4", "g"], ["supply_drop", "x"], ["firecharge", "v"], ["evac", "q"], ["command", "w"], ["repair", "e"], ["radio", "r"], ["supply", "t"], ["budget", "a"]]; // 0.75: Fire Engine to Units, water drops to Actions, Tomahawk and Fuel Tank gone
   for (const [t, k] of items) want[`build.${t}`] = k;
   for (const [id, k] of Object.entries(want)) expect([id, g[id]]).toEqual([id, k]);
 });
@@ -148,12 +148,14 @@ test("0.63.1: Clear Zone has no key and no card button; it lives in the Esc menu
   expect(html).toContain('id="p-clearzone"');
 });
 
-test("0.71: Fire Engine, MAFFS and Bucket sit in Support with keys in both presets; the Wet order has a key", async () => {
+test("0.75: Fire Engine sits in Units, MAFFS and Bucket in Actions, with keys in both presets; the Wet order has a key", async () => {
   const { MENU_ITEMS } = await import("../src/keymap");
-  for (const t of ["fireengine", "maffs", "bucket"]) expect(MENU_ITEMS.support).toContain(t);
+  expect(MENU_ITEMS.units).toContain("fireengine");
+  for (const t of ["maffs", "bucket"]) expect(MENU_ITEMS.actions).toContain(t);
+  for (const t of ["fireengine", "maffs", "bucket"]) expect(MENU_ITEMS.support).not.toContain(t);
   const g = G(), w = presetDefaults("wasd");
-  expect([g["build.fireengine"], g["build.maffs"], g["build.bucket"]]).toEqual(["f", "g", "b"]);
-  expect([w["build.fireengine"], w["build.maffs"], w["build.bucket"]]).toEqual(["f", "l", "h"]);
+  expect([g["build.fireengine"], g["build.maffs"], g["build.bucket"]]).toEqual(["w", "a", "t"]);
+  expect([w["build.fireengine"], w["build.maffs"], w["build.bucket"]]).toEqual(["f", "l", "t"]);
   expect(g["order.wet"]).toBe("f"); expect(w["order.wet"]).toBe("v");
   expect(actionFor("v", "selected")).toBe("order.wet");
 });

@@ -75,12 +75,14 @@ test("bronze on every city unlocks everything before the last city", () => {
   expect(C.CITIES[C.CITIES.length - 1].trial).toBeUndefined(); // nothing left to lend
 });
 
-test("unlocks are spread out: every city from the second on opens something new for a bronze player", () => {
-  let xp = 0;
+test("unlocks are spread out: every city from the second on opens something new for a bronze player (0.75: but Highgate)", () => {
+  // 0.75 (design ruling): the retired Tomahawk was Highgate's unlock; nothing moved to fill it, so nobody loses one
+  let xp = 0; const empty: string[] = [];
   for (const c of C.CITIES.slice(0, -1)) {
     const before = xp; xp += bronzeXp(c.id) + (c.clearXp ?? 0);
-    expect(P.newlyUnlocked(before, xp).length, `after ${c.id}`).toBeGreaterThan(0);
+    if (P.newlyUnlocked(before, xp).length === 0) empty.push(c.id);
   }
+  expect(empty).toEqual(["highgate"]);
 });
 
 test("every campaign city is winnable by the bot", () => {

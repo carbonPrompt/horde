@@ -16,7 +16,9 @@ test("0.55: spec defaults", () => {
   expect(d["order.amove"]).toBe("q"); expect(d["menu.units"]).toBe("b"); expect(d["menu.actions"]).toBe("m"); expect(d["menu.support"]).toBe("y");
   expect(d["build.garrison"]).toBe("t"); expect(d["build.airstrike"]).toBe("r"); expect(d["build.evac"]).toBe("e");
   expect(d["quick.1"]).toBe("6"); expect(d["quick.5"]).toBe("0"); expect(d["group.5"]).toBe("5"); expect(d["camera.up"]).toBe("w"); expect(d["pause"]).toBe(" ");
-  expect(MENU_ITEMS.units.length).toBe(10); // 0.72: Sniper, Turret, HIMARS retired expect(MENU_ITEMS.actions.length).toBe(13); // 0.69: + Fire Charge expect(MENU_ITEMS.support.length).toBe(8);
+  expect(MENU_ITEMS.units.length).toBe(11); // 0.72: Sniper, Turret, HIMARS retired; 0.75: + Fire Engine
+  expect(MENU_ITEMS.actions.length).toBe(12); // 0.75: - Tomahawk, - Fuel Tank, + MAFFS, + Bucket
+  expect(MENU_ITEMS.support.length).toBe(6); // 0.75: the fire suppression items moved out
   for (const m of Object.values(MENU_ITEMS)) for (const t of m) expect(["w", "a", "s", "d", "b", "m", "y"]).not.toContain(d["build." + t]);
 });
 
@@ -108,7 +110,7 @@ test("0.55: controlsRows lists every action in Controls-page groups", async () =
   const g = controlsRows(defaultBinds());
   expect(g.map(x => x.group)).toEqual(["Camera", "Always", "With units selected", "Nothing selected", "Battle groups", "Quick bar", "Build menus"]);
   const build = g.find(x => x.group === "Build menus")!;
-  expect(build.rows.length).toBe(3 + 1 + 31); // 0.63: + Back (0.69: + Fire Charge; 0.71: + Fire Engine, MAFFS, Bucket; 0.72: - Sniper, Turret, HIMARS; 0.74: - Barrage, Precinct, Armory)
+  expect(build.rows.length).toBe(3 + 1 + 29); // 0.63: + Back (0.69: + Fire Charge; 0.71: + Fire Engine, MAFFS, Bucket; 0.72: - Sniper, Turret, HIMARS; 0.74: - Barrage, Precinct, Armory; 0.75: - Tomahawk, Fuel Tank)
   expect(build.rows.slice(0, 3).map(r => r.id)).toEqual(["menu.units", "menu.actions", "menu.support"]);
   expect(build.rows.find(r => r.id === "build.garrison")).toEqual({ id: "build.garrison", label: "Troops", key: "T", sub: "Units" });
   expect(g.find(x => x.group === "Camera")!.rows.map(r => r.key)).toEqual(["W", "A", "S", "D", "F6", "F7", "F8", "F9"]); // 0.63: camera spots

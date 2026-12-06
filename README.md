@@ -69,7 +69,7 @@ every release, and Settings can install updates automatically. Your save is back
   it. People keep their distance, your troops burn too (soldiers out of the fight slowly heal, never to full), and
   burned-out buildings count against you. Put it out with a Fire Engine near your zone, a C-130 MAFFS water line or a
   Black Hawk bucket; soaked ground won't catch for a while.
-- **Achievements.** 124 of them in ten groups, earned the moment they happen during a battle. Each one says exactly
+- **Achievements.** 117 of them in ten groups, earned the moment they happen during a battle. Each one says exactly
   how to earn it, with a progress bar toward it. Recognition only: they unlock nothing.
 - **Codex.** The game's manual. It opens on How to Play: one full round in twelve illustrated chapters, from
   placing your first zone to the medal. Then a searchable reference for every rule, key and unit with pictures, short
@@ -80,8 +80,8 @@ Units take up real space: tanks and APCs block streets, infected claw at them li
 crush infected they drive over. Shelling leaves craters that slow everyone crossing them, buildings collapse into
 rubble, and a Recall button pulls your mobile units back to the zone.
 
-Real-world prices (budgets in the millions), an arsenal from rifle squads to howitzers, Abrams, Apaches, AC-130s and
-Tomahawks (with per-battle stockpiles), strike orders, XP unlocks, achievements, daily challenges, mutators (Battle
+Real-world prices (budgets in the millions), an arsenal from rifle squads to howitzers, Abrams, Apaches, A-10s, AC-130s and
+battleships, strike orders, XP unlocks, achievements, daily challenges, mutators (Battle
 Events adds rescues of real townspeople mid-battle: the Mayor, a trapped class, a research team, the power station), mods
 (see `MODDING.md`), and real cities from OpenStreetMap.
 

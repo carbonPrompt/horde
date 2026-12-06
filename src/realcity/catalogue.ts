@@ -66,7 +66,7 @@ export const CATALOGUE: CitySpec[] = [
   },
   {
     id: "boston", name: "Boston, MA", seed: 2108, osmRelation: null, boundaryQuery: "Boston, Massachusetts, USA",
-    diagonals: [], seaPoints: [[42.34, -70.98], [42.3645, -71.045], [42.3545, -71.041], [42.372, -71.052]], trial: "tomahawk", budget: 90_000_000, waveMul: 1.7, sites: 4, speedMul: 1.05,
+    diagonals: [], seaPoints: [[42.34, -70.98], [42.3645, -71.045], [42.3545, -71.041], [42.372, -71.052]], trial: "battleship", budget: 90_000_000, waveMul: 1.7, sites: 4, speedMul: 1.05,
     blurb: "Old crooked streets, the Common, the harbor and the Charles River.",
     areas: [
       a("Common and Beacon Hill", 42.357, -71.066), a("Back Bay and the Esplanade", 42.351, -71.081), a("North End", 42.364, -71.054),

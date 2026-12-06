@@ -9,7 +9,6 @@ function mkZ(): Sim { const s = new Sim(42, { budget: 400_000_000, difficulty: "
 
 test("0.66: big strike caps doubled", () => {
   expect(C.ABILITIES.moab.max).toBe(2);
-  expect(C.ABILITIES.tomahawk.max).toBe(8);
   expect(C.ABILITIES.cluster.max).toBe(8);
   expect(C.ABILITIES.nuke.max).toBe(2);
 });

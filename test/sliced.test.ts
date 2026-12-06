@@ -64,7 +64,7 @@ test("step() and a snapshot-style read finish a step in progress first", () => {
 // Every Sim method called from outside sim.ts is either a read (safe mid-step) or a command that starts with
 // this.fin(). A new call from the UI has to be put on one list.
 const QUERIES = new Set(("abilityCost atCap armedCivAt bevCenter bevLive bevUrgent bridgeAt canOrder canPlace canPlaceSupport civAt counts " +
-  "cycleTargetOf demoAt demoCells fireChAt edgeEntry endRoundSummary entityAt escortCenter exportSupplyPlan footRect fortBoxOf gateMaxHp groupAlive " +
+  "cycleTargetOf demoAt demoCells depotAt fireChAt edgeEntry endRoundSummary entityAt escortCenter exportSupplyPlan footRect fortBoxOf gateMaxHp groupAlive " +
   "hasActiveSupport heatNow idx isFortified isSupplied isSwitching mobileAt nearest offerEnd orbitAlive orbitPos priceOf redeployNote " +
   "remaining leaderOf teamOf canFireAt guardsDry planOrdersOk roughMul scoreNow sidOf soldierAt squadCenter storyOf strikeRefusal supportCost unitBySid unitCost wallMaxHp zoneAt zoneCost " +
   "windNow dropTouchesZone engineLeashOk zoneHitShare zoneIndexAt zoneOfUnit zoneWallCells finishStep step beginStep stepAgents").split(" "));

@@ -47,7 +47,7 @@ export const DIAGRAMS = {
     dot(190, 125, CIV) + dot(205, 135, CIV) + dot(212, 120, CIV) + dot(196, 140, CIV) + t(200, 162, "your people", { size: 12 }) +
     t(200, 50, `${C.NOFIRE_M} m`, { fill: INF, bold: true }) + t(200, 12, `${C.NOFIRE_BIG_M} m`, { fill: INF, bold: true }) +
     t(350, 70, `${C.NOFIRE_M} m: artillery, mortars,`, { anchor: "start" }) + t(350, 88, "napalm, cluster bomb, AC-130 105 mm", { anchor: "start" }) +
-    t(350, 128, `${C.NOFIRE_BIG_M} m: airstrike bomb runs, Tomahawk`, { anchor: "start" }) +
+    t(350, 128, `${C.NOFIRE_BIG_M} m: airstrike bomb runs`, { anchor: "start" }) +
     t(350, 168, "The cursor turns red: NO-FIRE.", { anchor: "start", fill: INF }) +
     t(350, 206, "Nuke and MOAB: allowed,", { anchor: "start", fill: ACC }) + t(350, 224, "but they warn you first.", { anchor: "start", fill: ACC })),
 
