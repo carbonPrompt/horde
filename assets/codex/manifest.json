@@ -64,10 +64,10 @@
   "h": 218
  },
  "clip-attack-move": {
-  "version": "0.75.0",
+  "version": "0.75.1",
   "rev": 1,
   "recipeHash": "84cdae358743",
-  "bytes": 148770,
+  "bytes": 149014,
   "w": 800,
   "h": 218
  },
@@ -192,10 +192,10 @@
   "h": 262
  },
  "fire-engine-at-work": {
-  "version": "0.75.0",
-  "rev": 1,
-  "recipeHash": "03b70ebb7830",
-  "bytes": 25657,
+  "version": "0.75.1",
+  "rev": 2,
+  "recipeHash": "91c5c54a86a1",
+  "bytes": 25901,
   "w": 960,
   "h": 262
  },
@@ -272,7 +272,7 @@
   "h": 262
  },
  "howto-11-menu": {
-  "version": "0.75.0",
+  "version": "0.75.1",
   "rev": 2,
   "recipeHash": "62ebf66171a1",
   "bytes": 12946,
@@ -280,7 +280,7 @@
   "h": 178
  },
  "howto-11-nofire": {
-  "version": "0.75.0",
+  "version": "0.75.1",
   "rev": 1,
   "recipeHash": "9b8ae7234854",
   "bytes": 30484,
@@ -400,10 +400,10 @@
   "h": 300
  },
  "maffs-line": {
-  "version": "0.75.0",
+  "version": "0.75.1",
   "rev": 1,
   "recipeHash": "6937dbff0213",
-  "bytes": 25685,
+  "bytes": 25942,
   "w": 960,
   "h": 262
  },
@@ -416,7 +416,7 @@
   "h": 540
  },
  "roster-folded": {
-  "version": "0.75.0",
+  "version": "0.75.1",
   "rev": 1,
   "recipeHash": "bd4d24e1ed47",
   "bytes": 14074,

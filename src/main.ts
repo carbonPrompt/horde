@@ -5,7 +5,7 @@ import { CIV, FORT_CLOSE, INF, SAFE_CIV, SHOT_CANNON, SHOT_ROCKET, SHOT_SHELL, S
 import type { Score, Entity, Orbit, Unit } from "./sim";
 import { fireImageBox, isGutted } from "./fire"; // 0.69 (0.70.1: isGutted)
 import { groupsToPlan, groupsFromPlan, pruneGroups, assignGroup, groupUnits, groupSummary } from "./groups";
-import { dropArmMatches, commandCard, selectionGrid, infoSource, cardFloats, buildTileSize, buildTabs, tileState, cardRise, strikeLabel, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
+import { ammoBar, dropArmMatches, commandCard, selectionGrid, infoSource, cardFloats, buildTileSize, buildTabs, tileState, cardRise, strikeLabel, CMD_DESC, squadState, tabOrder, nextInTab, gridSlots, type CardButton } from "./hud";
 import { rosterGroups, rosterLine, TROUBLE_WORDS } from "./roster";
 import { menuAfterMapClick, QUICK_SLOTS, keyLabel, keyFor, keyOf, actionFor, setBinds, cleanKeys, overrides, bindProblem, binds, withKeys, menuStep, menuOfTool, MENU_NAME, MENU_ITEMS, controlsRows, resetGroup, presetDefaults, setPreset, preset, presetSwitchResets, type Group, type Binds, type Ctx, type MenuId, type Preset } from "./keymap";
 import { orderIcon } from "./ordericons";
@@ -1969,6 +1969,9 @@ function draw(now: number) {
     else { const l = Math.hypot(bx - ax, by - ay) || 1, f = Math.min(1, C.MAFFS_LEN_MAX / l), ex = ax + (bx - ax) * f, ey = ay + (by - ay) * f, nx = -(by - ay) / l * C.MAFFS_W / 2, ny = (bx - ax) / l * C.MAFFS_W / 2;
       ctx.moveTo(X(ax + nx), Y(ay + ny)); ctx.lineTo(X(ex + nx), Y(ey + ny)); ctx.lineTo(X(ex - nx), Y(ey - ny)); ctx.lineTo(X(ax - nx), Y(ay - ny)); ctx.closePath(); }
     ctx.stroke();
+    // 0.75.1: the outline alone read as "drop placed"; say on the map that it is waiting for the confirm click
+    ctx.fillStyle = `rgba(129,212,250,${0.08 + 0.06 * Math.sin(now / 150)})`; ctx.fill();
+    label("NOT SENT YET: click the same end point again to confirm (over your zone)", X(bx) + 12, Y(by) - 10);
   }
 
   // Arrow at the screen edge pointing to where the newest horde entered.
@@ -2081,10 +2084,13 @@ function draw(now: number) {
       ctx.fillStyle = "#000"; ctx.fillRect(px - r, py - r - 6, 2 * r, 3);
       ctx.fillStyle = k > 0.5 ? "#7cfc9a" : k > 0.25 ? "#ffd54f" : "#ff5252"; ctx.fillRect(px - r, py - r - 6, 2 * r * k, 3);
     }
-    if (u.ammo !== Infinity && u.ammo < spec.ammo) {
-      const k = Math.max(0, u.ammo / spec.ammo);
+    const veh = Sup.ammoClass(u.kind) === "vehicle"; // 0.75.1: tanks and APCs show the whole load, a notch per belt
+    const spares = veh ? Sup.basicLoad("vehicle", u.kind) : 0;
+    if (u.ammo !== Infinity && (veh ? u.ammo + (u.reserve ?? 0) < spec.ammo * (1 + spares) : u.ammo < spec.ammo)) {
+      const bar = veh ? ammoBar(u.ammo, u.reserve ?? 0, spec.ammo, spares) : { k: Math.max(0, u.ammo / spec.ammo), notches: [] };
       ctx.fillStyle = "#000"; ctx.fillRect(px - r, py + r + 3, 2 * r, 2.5);
-      ctx.fillStyle = u.supplied ? "#ffb74d" : "#90caf9"; ctx.fillRect(px - r, py + r + 3, 2 * r * k, 2.5);
+      ctx.fillStyle = u.supplied ? "#ffb74d" : "#90caf9"; ctx.fillRect(px - r, py + r + 3, 2 * r * bar.k, 2.5);
+      ctx.fillStyle = "#000"; for (const n of bar.notches) ctx.fillRect(px - r + 2 * r * n - 0.5, py + r + 3, 1, 2.5);
     }
     if (hov) unitHoverLabel(u, spec, px, py, r);
   }
@@ -2141,8 +2147,9 @@ function draw(now: number) {
     const [hx, hy] = hover;
     // 0.38: the no-fire band turns a precise strike red; the nuke and MOAB warn when they would reach the zone
     let ex = hx, ey = hy;
-    if ((tool === "airstrike" || tool === "a10" || tool === "firebomb") && strikeStart) {
-      const dx = ex - strikeStart[0], dy = ey - strikeStart[1], l = Math.hypot(dx, dy), max = tool === "firebomb" ? C.NAPALM_LEN_MAX : tool === "a10" ? C.A10_LEN : C.AIRSTRIKE_LEN;
+    const run = tool === "airstrike" || tool === "a10" || tool === "firebomb" || tool === "maffs"; // 0.75.1: MAFFS was missing, so its run never showed
+    if (run && strikeStart) {
+      const dx = ex - strikeStart[0], dy = ey - strikeStart[1], l = Math.hypot(dx, dy), max = tool === "firebomb" ? C.NAPALM_LEN_MAX : tool === "a10" ? C.A10_LEN : tool === "maffs" ? C.MAFFS_LEN_MAX : C.AIRSTRIKE_LEN;
       if (l > max) { ex = strikeStart[0] + dx / l * max; ey = strikeStart[1] + dy / l * max; }
     }
     const refused = strikeStart ? sim.strikeRefusal(tool, strikeStart[0], strikeStart[1], ex, ey) : sim.strikeRefusal(tool, hx, hy);
@@ -2155,12 +2162,12 @@ function draw(now: number) {
       ctx.fillStyle = "rgba(255,60,60,0.14)"; ctx.beginPath(); ctx.arc(cam.x + hx * s, cam.y + hy * s, R * s, 0, 7); ctx.fill();
       label(`WARNING: ${tool === "nuke" ? "NUKE" : "MOAB"} reaches ${Math.max(1, Math.round(zoneShare * 100))}% of your safe zone`, cam.x + hx * s + 12, cam.y + hy * s + 18);
     }
-    if ((tool === "airstrike" || tool === "a10" || tool === "firebomb") && strikeStart) {
-      ctx.globalAlpha = 0.3; ctx.lineWidth = (tool === "firebomb" ? C.NAPALM_W / 2 : tool === "a10" ? C.A10_WIDTH : C.AIRSTRIKE_RADIUS) * 2 * s; ctx.setLineDash([]); ctx.lineCap = "round";
+    if (run && strikeStart) {
+      ctx.globalAlpha = 0.3; ctx.lineWidth = (tool === "firebomb" ? C.NAPALM_W / 2 : tool === "a10" ? C.A10_WIDTH : tool === "maffs" ? C.MAFFS_W / 2 : C.AIRSTRIKE_RADIUS) * 2 * s; ctx.setLineDash([]); ctx.lineCap = "round";
       ctx.beginPath(); ctx.moveTo(cam.x + strikeStart[0] * s, cam.y + strikeStart[1] * s); ctx.lineTo(cam.x + ex * s, cam.y + ey * s); ctx.stroke();
       ctx.globalAlpha = 1; ctx.lineCap = "butt";
     } else {
-      const R = tool === "firebomb" ? C.NAPALM_W / 2 : tool === "para" ? C.UNITS.para.range : tool === "supply_drop" ? C.SUPPLY_DROP_RADIUS : tool === "moab" ? C.MOAB_RADIUS : tool === "nuke" ? C.NUKE_RADIUS : tool === "cluster" ? C.CLUSTER_RADIUS : tool === "gunship" ? C.GUNSHIP_RADIUS : tool === "a10" ? C.A10_WIDTH : C.AIRSTRIKE_RADIUS;
+      const R = tool === "firebomb" ? C.NAPALM_W / 2 : tool === "para" ? C.UNITS.para.range : tool === "supply_drop" ? C.SUPPLY_DROP_RADIUS : tool === "moab" ? C.MOAB_RADIUS : tool === "nuke" ? C.NUKE_RADIUS : tool === "cluster" ? C.CLUSTER_RADIUS : tool === "gunship" ? C.GUNSHIP_RADIUS : tool === "a10" ? C.A10_WIDTH : tool === "maffs" ? C.MAFFS_W / 2 : tool === "bucket" ? C.BUCKET_R + C.BUCKET_PICK_R : C.AIRSTRIKE_RADIUS;
       ctx.beginPath(); ctx.arc(cam.x + hx * s, cam.y + hy * s, R * s, 0, 7); ctx.stroke();
     }
     ctx.setLineDash([]);

@@ -6,12 +6,13 @@ import type { Unit } from "./sim";
 import type { UnitKind } from "./config";
 import { AIRFRAMES, drawAirframe } from "./aircraft";
 
-type Family = "army" | "navy" | "air" | "drone";
+type Family = "army" | "navy" | "air" | "drone" | "fire";
 const FAMILY: Record<Family, Record<string, string>> = {
   army: { h: "#59632c", H: "#78843f", d: "#3a4119" },
   navy: { h: "#6f7c87", H: "#93a0aa", d: "#4a555e" },
   air: { h: "#4b5442", H: "#667058", d: "#30362a" },
   drone: { h: "#9aa0a6", H: "#c3c8cc", d: "#6b7076" },
+  fire: { h: "#c62828", H: "#e53935", d: "#7f1414" }, // 0.75.1: Fire Engine red
 };
 const COMMON: Record<string, string> = {
   t: "#1c1d1f", T: "#3b3d40", g: "#16191d", m: "#6b7280", M: "#a0a7b0", w: "#8ecae6", r: "#c62828", y: "#f2b632",
@@ -86,6 +87,21 @@ const MODELS: Partial<Record<UnitKind, Model>> = {
   apache: {
     family: "air", hullTurns: "move", air: true, rotor: { at: [1, 0], len: 15 }, parts: [
       { grid: ["......mmr", "......dd", "d......hhh", "dhhhhhhhhhwwg", "d......hhh", "......dd", "......mmr"], pivot: [7, 3.5] },
+    ],
+  },
+  fireengine: { // 0.75.1: a red pumper seen from above: hose bed at the back, aerial ladder down the roof, cab with windshield and light bar, deck gun
+    family: "fire", hullTurns: "move", parts: [
+      { grid: [
+        "..tT.......tT.tT.....",
+        "dhHhhhHhhhHhhhhdrhhHM",
+        "dhMMMMMMMMMMhmmdrwwHM",
+        "dhMhMhMhMhMMhmmdMwwHM",
+        "dhMhMhMhMhMMhmmdMwwHM",
+        "dhMMMMMMMMMMhmmdrwwHM",
+        "dhHhhhHhhhHhhhhdrhhHM",
+        "..tT.......tT.tT.....",
+      ], pivot: [10.5, 4] },
+      { grid: [".m.", "mMMMMM", ".m."], pivot: [1, 1], at: [3, 0], turn: "aim" },
     ],
   },
   reaper: { family: "drone", hullTurns: "move", air: true, parts: [{ grid: reaper(), pivot: [6.5, 10.5] }] },

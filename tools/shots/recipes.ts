@@ -27,7 +27,7 @@ export const RECIPES: Recipe[] = [
     setup: ["zone 300,90 340,90 340,130 300,130", "place evac 320,110", "tool firecharge", "click 201,200", "click 201,207", "battle", "advance 10", "tool firecharge", "click 201,200", "click 201,207", "advance 150", "cursor off"] },
   // 0.71: the block south-west of the zone burning (as fire-spread-block); a Fire Engine called to the street west of the
   // zone (x 157, inside the leash) as it catches soaks the cells in reach: the near side out and tinted blue
-  { ...FH, id: "fire-engine-at-work", kind: "shot", camera: { x: 160, y: 142, scale: 5 }, crop: MAP,
+  { ...FH, id: "fire-engine-at-work", rev: 2, kind: "shot", camera: { x: 160, y: 142, scale: 5 }, crop: MAP,
     setup: [...BASE, "tool firecharge", "click 162,146", "click 162,157", "battle", "advance 20", "tool firecharge", "click 162,146", "click 162,157", "advance 5", "tool fireengine", "click 157,134", "advance 75", "cursor off"] },
   // 0.71: the same burning block; a MAFFS line laid across it: the strip under it wet, its buildings knocked down but some still burning
   { ...FH, id: "maffs-line", kind: "shot", camera: { x: 162, y: 151, scale: 5 }, crop: MAP,

@@ -39,6 +39,14 @@ export const CMD_DESC: Record<string, string> = {
 
 /** 0.71 review I1: a water drop's zone confirm, armed as [start x, start y, end x, end y], counts only for the same run
  *  (both ends within 4 cells). */
+/** 0.75.1: a vehicle's ammo bar is its whole load (the belt in the gun plus the spare belts), with a notch where each
+ *  belt ends, so a belt running out no longer reads as the vehicle running dry. k: the share left; notches: 0..1. */
+export function ammoBar(ammo: number, reserve: number, mag: number, spares: number): { k: number; notches: number[] } {
+  const full = Math.max(mag * (1 + spares), ammo + reserve), k = Math.max(0, Math.min(1, (ammo + reserve) / full)), notches: number[] = [];
+  for (let b = mag; b < full - 1e-9; b += mag) notches.push(b / full);
+  return { k, notches };
+}
+
 export function dropArmMatches(arm: number[] | null, sx: number, sy: number, ex: number, ey: number): boolean {
   return !!arm && Math.hypot(arm[0] - sx, arm[1] - sy) <= 4 && Math.hypot(arm[2] - ex, arm[3] - ey) <= 4;
 }
